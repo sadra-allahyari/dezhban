@@ -1,7 +1,7 @@
 # ADR-0017: Selective protection — a second, explicitly chosen enforcement mode for protected destinations
 
 **Date**: 2026-12-03
-**Status**: proposed
+**Status**: proposed (owner decisions D1–D4 recorded 2026-12-03; awaiting approval to implement)
 **Deciders**: Sadra Allahyari (fork owner)
 **Amends**: [ADR-0001](0001-single-guard-mode.md) (narrowly — see "Relationship to ADR-0001")
 
@@ -97,9 +97,9 @@ tunnel":
 |---|---|
 | Tunnel up | PROTECT: protected destinations via the tunnel only; everything else free. |
 | Tunnel drops | Still PROTECT. Protected destinations are cut instantly; nothing else changes. **No automatic redial window**: nothing is cut that a redial needs. |
-| No tunnel ever seen (first run, fresh boot) | **Decision point D1.** Recommended: PROTECT as soon as the list validates, because protected destinations must be unreachable from the first second. It cannot lock out the host, only the listed destinations. |
-| Exit in a blocked country | **Decision point D2.** Recommended: FULL BLOCK exactly as today. Every byte would otherwise exit through the forbidden country. |
-| `switch` / `pause` | **Decision point D3.** Recommended: protected destinations stay protected during any window. The three triggers relax only what the guard adds on top. In plain PROTECT there is nothing else to relax, so `pause` says so and does nothing. |
+| No tunnel ever seen (first run, fresh boot) | PROTECT as soon as the list validates (D1), because protected destinations must be unreachable from the first second. It cannot lock out the host, only the listed destinations. `vpn.armAtBoot`/STANDBY gating does not apply in selective mode. |
+| Exit in a blocked country | FULL BLOCK exactly as today (D2). Every byte would otherwise exit through the forbidden country. |
+| `switch` / `pause` | Protected destinations stay protected during every window (D3): rule 4 (the complement pass) is added to the window ruleset instead of an unconditional pass. Windows only matter in selective mode when leaving FULL BLOCK. In plain PROTECT there is nothing to relax, so `pause` says so and does nothing. |
 | `panic`, `unblock`, `stop`, `uninstall` | Remove everything, unchanged. `panic` deletes the whole `dezhban` table/anchor/group. It stays lock-free and daemon-free, and the panic-disarm marker blocks re-apply as it does now. |
 
 ### Validation (`config.Validate`, before anything is installed)
@@ -163,7 +163,7 @@ is open in guard mode.
   "hold the line" skip an ADR); no second mode.
 - **Cons**: does nothing for the users this ADR is about, who cannot run the guard at all.
 - **Why not**: it does not solve the problem. It is a good **follow-up**, and it reuses
-  rule 4, so it is listed as decision point D4 rather than rejected.
+  rule 4, so it is deferred as a follow-up (D4) rather than rejected.
 
 ### Alternative 2: Default-accept with a drop rule for protected destinations
 
@@ -231,16 +231,14 @@ is open in guard mode.
   cap. The PowerShell command line must handle it; this is covered by a golden test
   at the cap.
 
-## Decision points for the owner
+## Owner decisions (2026-12-03)
 
-- **D1 — arm before any tunnel was seen?** Recommended yes. The alternative follows
-  ADR-0002 (STANDBY until a tunnel was observed), which leaves protected destinations
-  reachable over the real connection on a fresh install and after every boot until
-  the VPN first connects.
-- **D2 — blocked exit country in selective mode?** Recommended FULL BLOCK of the whole
-  host, as today. The alternative cuts only the protected destinations and lets
-  everything else keep exiting through the forbidden country.
-- **D3 — windows in selective mode?** Recommended: protected destinations stay
-  protected during every window, and `pause` does nothing in plain PROTECT. The
-  alternative lets `pause` lift protection too, bounded by `vpn.pauseMax`.
-- **D4 — guard add-on (Alternative 1) in this phase?** Recommended no, as a follow-up.
+- **D1 — arm before any tunnel was seen: yes.** Not ADR-0002's STANDBY gating, which
+  would leave protected destinations reachable over the real connection on a fresh
+  install and after every boot until the VPN first connects.
+- **D2 — blocked exit country: FULL BLOCK of the whole host, as today**, not a cut of
+  only the protected destinations.
+- **D3 — windows never lift protection.** Protected destinations stay tunnel-only
+  during every window; `pause` does nothing in plain PROTECT. To reach one without the
+  VPN, remove it from the list.
+- **D4 — guard add-on (Alternative 1): a later follow-up**, not this phase.
