@@ -222,7 +222,7 @@ and installs no rules at all.
 - `vpn.profiles`: unique names (`[A-Za-z0-9._-]`, ≤64), each with ≥1 valid endpoint
 - `vpn.switchWindow` within `(0, advanced.switchWindowMax]` (no floor), or exactly `"0"` (disabled)
 - `vpn.redialWindow` within `(0, advanced.redialWindowMax]` (no floor, independent cap), or exactly `"0"` (disabled)
-- `vpn.protect`: see [Selective protection](#selective-protection-vpnprotect) for its rules
+- `vpn.protect`: see [Selective mode](#selective-mode-vpnprotect) for its rules
 
 **Endpoints are deliberately *not* a load-time requirement.** They used to be,
 because `vpn.enabled: true` was a promise to enforce and a guard that can never
@@ -270,7 +270,7 @@ sudo dezhban run --simulate-country IR --config <config>       # drive a real bl
 sudo dezhban run --simulate-tunnel-down 8s --config <config>   # exercise the tunnel-drop path (cut + redial window)
 ```
 
-## Selective protection (`vpn.protect`)
+## Selective mode (`vpn.protect`)
 
 **Selective mode guards only a list of destinations, and other traffic is NOT
 guarded.** The listed IPs and ranges can leave this machine only through the VPN
@@ -279,12 +279,12 @@ your normal connection. It is for people who cannot keep the whole machine behin
 the VPN but have a few destinations that must never be reached without it. How it
 behaves in every situation, and why it is weaker than the guard:
 [modes.md](../concepts/modes.md#selective-mode-is-weaker-than-guard-mode). The
-design record is [ADR-0017](../adr/0017-selective-protection.md).
+design record is [ADR-0017](../adr/0017-selective-mode.md).
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
-| `vpn.protect.mode` | string | `"off"` | `"off"` runs the guard, exactly as without this block. `"selective"` turns on selective protection. **Restart required**: it changes which state machine the daemon runs. |
-| `vpn.protect.destinations` | `[]string` | `[]` | The protected IP addresses and CIDR ranges, IPv4 and IPv6. **Applies live.** Kept and validated while the mode is `"off"`, so a list can be prepared first. Manage it with `dezhban protect add/remove/list` rather than by hand. |
+| `vpn.protect.mode` | string | `"off"` | `"off"` runs the guard, exactly as without this block. `"selective"` turns on selective mode. **Restart required**: it changes which state machine the daemon runs. |
+| `vpn.protect.destinations` | `[]string` | `[]` | The guarded IP addresses and CIDR ranges, IPv4 and IPv6. **Applies live.** Kept and validated while the mode is `"off"`, so a list can be prepared first. Manage it with `dezhban protect add/remove/list` rather than by hand. |
 
 ```json
 "vpn": {
@@ -300,7 +300,7 @@ whole config, with a message naming the entry:
 
 - not an IP address or CIDR range (domain names are not supported yet);
 - broader than `/8` for IPv4 or `/16` for IPv6, including `0.0.0.0/0` and `::/0`:
-  protecting most of the internet is the guard, so use the guard;
+  that much of the internet is what the guard is for, so use the guard;
 - a loopback, link-local, multicast or unspecified address, which never goes
   through a tunnel;
 - containing one of your VPN server addresses (`vpn.endpoints` or a profile's),
@@ -497,4 +497,5 @@ called. A code the table doesn't know displays as the bare code.
 - [`configs/dezhban.vpn-guard.json`](../../configs/dezhban.vpn-guard.json) — explicitly pinned tunnel interface and endpoints.
 - [`configs/dezhban.profiles.json`](../../configs/dezhban.profiles.json) — autoDetect + multiple VPN profiles + switch window.
 - [`configs/dezhban.dev.json`](../../configs/dezhban.dev.json) — debug logging, fast poll, no blocking; for local dry-runs.
+- [`configs/dezhban.selective.json`](../../configs/dezhban.selective.json) — selective mode: only three guarded destinations are guarded, other traffic is not.
 - `configs/dezhban.local.json` — your private config (git-ignored; may hold a real endpoint IP).

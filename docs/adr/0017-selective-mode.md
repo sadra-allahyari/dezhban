@@ -1,7 +1,7 @@
-# ADR-0017: Selective protection — a second, explicitly chosen enforcement mode for protected destinations
+# ADR-0017: Selective mode — a second, explicitly chosen enforcement mode for guarded destinations
 
 **Date**: 2026-12-03
-**Status**: accepted (2026-12-03), implementation in progress
+**Status**: accepted, implemented (2026-12-03)
 **Deciders**: Sadra Allahyari (fork owner)
 **Amends**: [ADR-0001](0001-single-guard-mode.md) (narrowly — see "Relationship to ADR-0001")
 
@@ -54,37 +54,43 @@ Default-deny outbound, exactly like the guard, followed by passes:
 1. loopback;
 2. the **concrete** tunnel interfaces, for all destinations;
 3. the VPN endpoints, for all interfaces. Endpoint passes come before anything
-   protect-related, so a protected prefix can never cut the tunnel's own handshake;
-4. **every destination NOT in the protected set**, for all interfaces. This is the
+   protect-related, so a guarded prefix can never cut the tunnel's own handshake;
+4. **every destination NOT in the guarded set**, for all interfaces. This is the
    complement of the list.
 
-nftables sketch (`table inet dezhban`, chain `output`, `policy drop` as today):
+nftables, as implemented (`table inet dezhban`, chain `output`, `policy drop` as today):
 
 ```
-add set inet dezhban protect4 { type ipv4_addr; flags interval; elements = { 203.0.113.0/24, 198.51.100.7 } }
-add set inet dezhban protect6 { type ipv6_addr; flags interval; elements = { 2001:db8::/32 } }
 add rule inet dezhban output oifname "lo" accept
 add rule inet dezhban output oifname { "tun0" } accept
 add rule inet dezhban output ip daddr { <endpoints> } accept
-add rule inet dezhban output ip daddr != @protect4 accept
-add rule inet dezhban output ip6 daddr != @protect6 accept
+add rule inet dezhban output ip daddr != { 192.0.2.0/24, 198.51.100.7 } accept
+add rule inet dezhban output ip6 daddr != { 2001:db8::/32 } accept
 ```
 
+The guarded set is **inline**, not a named set as first sketched. A named set can
+be flushed on its own, and `daddr != @set` over an empty set passes everything while
+the table and its drop policy still look intact to `IsBlocked`. Removing an inline
+rule fails closed instead. A family with nothing protected gets
+`meta nfproto <family> accept`.
+
 On pf this is a `<dezhban_protect>` table and `pass out quick to ! <dezhban_protect>`.
+A table, not an inline list: pf expands `to ! { a b }` into one rule per element
+("not a", "not b"), which together match every address.
 On Windows it is an Allow rule whose `-RemoteAddress` lists the complement as address
 **ranges**. A list of N entries gives at most N+1 ranges per family.
 
-Why this shape, and not "default-accept, then drop protected destinations except on the
+Why this shape, and not "default-accept, then drop guarded destinations except on the
 tunnel":
 
 - **Windows cannot express the other one.** Windows Firewall Block rules always beat
-  Allow rules, so "block protected destinations, but allow them on the tunnel" cannot
+  Allow rules, so "block guarded destinations, but allow them on the tunnel" cannot
   be written there. That is why the existing backend already works as default-block
   plus Allow rules.
 - **One shape on three OSes**, built by one `PolicyInput.Protect()` constructor, so
   the daemon and `print-rules` cannot disagree. This is the same discipline as the
   existing postures.
-- **New interfaces fail closed for protected traffic.** A link that appears later
+- **New interfaces fail closed for guarded traffic.** A link that appears later
   (a USB modem, a second Wi-Fi) is covered without a reload.
 - **Verification keeps working unchanged.** `IsBlocked`'s "is dezhban's
   default-deny boundary in place" check still holds, so the existing repair loop
@@ -95,11 +101,11 @@ tunnel":
 
 | Situation | Selective mode does |
 |---|---|
-| Tunnel up | PROTECT: protected destinations via the tunnel only; everything else free. |
-| Tunnel drops | Still PROTECT. Protected destinations are cut instantly; nothing else changes. **No automatic redial window**: nothing is cut that a redial needs. |
-| No tunnel ever seen (first run, fresh boot) | PROTECT as soon as the list validates (D1), because protected destinations must be unreachable from the first second. It cannot lock out the host, only the listed destinations. `vpn.armAtBoot`/STANDBY gating does not apply in selective mode. |
+| Tunnel up | PROTECT: guarded destinations via the tunnel only; everything else free. |
+| Tunnel drops | Still PROTECT. Guarded destinations are cut instantly; nothing else changes. **No automatic redial window**: nothing is cut that a redial needs. |
+| No tunnel ever seen (first run, fresh boot) | PROTECT as soon as the list validates (D1), because guarded destinations must be unreachable from the first second. It cannot lock out the host, only the listed destinations. `vpn.armAtBoot`/STANDBY gating does not apply in selective mode. |
 | Exit in a blocked country | FULL BLOCK exactly as today (D2). Every byte would otherwise exit through the forbidden country. |
-| `switch` / `pause` | Protected destinations stay protected during every window (D3): rule 4 (the complement pass) is added to the window ruleset instead of an unconditional pass. Windows only matter in selective mode when leaving FULL BLOCK. In plain PROTECT there is nothing to relax, so `pause` says so and does nothing. |
+| `switch` / `pause` | Guarded destinations stay protected during every window (D3): rule 4 (the complement pass) is added to the window ruleset instead of an unconditional pass. Windows only matter in selective mode when leaving FULL BLOCK. In plain PROTECT there is nothing to relax, so `pause` says so and does nothing. |
 | `panic`, `unblock`, `stop`, `uninstall` | Remove everything, unchanged. `panic` deletes the whole `dezhban` table/anchor/group. It stays lock-free and daemon-free, and the panic-disarm marker blocks re-apply as it does now. |
 
 ### Validation (`config.Validate`, before anything is installed)
@@ -113,11 +119,12 @@ tunnel":
   never routed through a tunnel, so protecting them only breaks them.
 - **Rejected:** any entry that contains a configured VPN endpoint, from `vpn.endpoints`
   or any profile. It would block the tunnel's own handshake. At runtime, a learned or
-  newly resolved endpoint inside a protected prefix is still passed (rule 3 comes
+  newly resolved endpoint inside a guarded prefix is still passed (rule 3 comes
   first) and is logged as a warning.
 - **Rejected:** hostnames. Domains are a later, separate decision (plan Phase 6).
-- **Rejected:** tunnel *class* names (interface groups such as `utun`) in
-  `vpn.tunnelInterfaces` while selective mode is on. See Risks.
+- Tunnel *classes* (interface groups such as `utun`) are never used in selective
+  mode: `PolicyInput.Protect` drops them (see Risks). No config key produces one
+  today, so there is nothing to reject at load.
 - `mode` values other than `"off"` / `"selective"` are errors, not ignored. A
   security setting must never be accepted and then silently discarded.
 
@@ -130,6 +137,20 @@ config write. Root can always edit the config. `vpn.protect.destinations` is a
 that comes with a test showing the *installed policy* changed, not just the field.
 Switching `vpn.protect.mode` between `off` and `selective` requires a **restart**: it
 changes which state machine runs.
+
+### The exit-country check in selective mode
+
+Found during implementation. The guard's physical link is blocked, so an exit lookup
+with the tunnel down simply fails, and an unknown holds. In selective mode the
+physical link is open, so the same lookup **succeeds** and measures the user's real
+connection; with a blocked home country (the default list includes IR) that would
+FULL BLOCK the whole host on every VPN drop. Two guards, both in place:
+
+- the geo-provider addresses are added to the guarded set (`PolicyInput.Protect`),
+  so a lookup can only ever go through the tunnel. This is ADR-0006's rule in
+  selective form, and it also covers split-tunnel VPNs;
+- a reading taken with no tunnel up is discarded as unknown, in case the provider
+  addresses could not be resolved.
 
 ## Relationship to ADR-0001
 
@@ -154,9 +175,9 @@ strings as stable identifiers.
 
 ## Alternatives considered
 
-### Alternative 1: Protected destinations only as a guard add-on
+### Alternative 1: Guarded destinations only as a guard add-on
 
-Keep the protected destinations tunnel-only even while a switch, redial or pause window
+Keep the guarded destinations tunnel-only even while a switch, redial or pause window
 is open in guard mode.
 
 - **Pros**: only *subtracts* from an existing relaxation (the same argument that let
@@ -165,7 +186,7 @@ is open in guard mode.
 - **Why not**: it does not solve the problem. It is a good **follow-up**, and it reuses
   rule 4, so it is deferred as a follow-up (D4) rather than rejected.
 
-### Alternative 2: Default-accept with a drop rule for protected destinations
+### Alternative 2: Default-accept with a drop rule for guarded destinations
 
 - **Pros**: a shorter ruleset on nft/pf; the host fails open if the ruleset is half-loaded.
 - **Cons**: Windows cannot express it (Block beats Allow), `IsBlocked`'s semantics change
@@ -214,10 +235,10 @@ is open in guard mode.
 
 ### Risks
 
-- **A non-VPN tunnel carrying protected traffic.** In guard mode an interface group
+- **A non-VPN tunnel carrying guarded traffic.** In guard mode an interface group
   is safe because anything it carries is re-encapsulated onto a blocked physical link.
   In selective mode the physical link is open, so a pass on a tunnel that is not the
-  VPN (a second VPN, an overlay network) would let protected traffic out unprotected.
+  VPN (a second VPN, an overlay network) would let guarded traffic out unprotected.
   Mitigations: only concrete interface names, never groups (validated); the
   autodetect rule that a tunnel must have a routable address still applies; documented.
 - **Protecting something the VPN needs to come up** (its login or API server, a
@@ -234,11 +255,11 @@ is open in guard mode.
 ## Owner decisions (2026-12-03)
 
 - **D1 — arm before any tunnel was seen: yes.** Not ADR-0002's STANDBY gating, which
-  would leave protected destinations reachable over the real connection on a fresh
+  would leave guarded destinations reachable over the real connection on a fresh
   install and after every boot until the VPN first connects.
 - **D2 — blocked exit country: FULL BLOCK of the whole host, as today**, not a cut of
-  only the protected destinations.
-- **D3 — windows never lift protection.** Protected destinations stay tunnel-only
+  only the guarded destinations.
+- **D3 — windows never lift protection.** Guarded destinations stay tunnel-only
   during every window; `pause` does nothing in plain PROTECT. To reach one without the
   VPN, remove it from the list.
 - **D4 — guard add-on (Alternative 1): a later follow-up**, not this phase.

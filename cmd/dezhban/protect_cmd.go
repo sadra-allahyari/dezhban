@@ -11,17 +11,17 @@ import (
 	"github.com/behnam-rk/dezhban/internal/state"
 )
 
-// dezhban protect: manage selective protection's list
-// (docs/adr/0017-selective-protection.md). add and remove are thin wrappers
+// dezhban protect: manage selective mode's list
+// (docs/adr/0017-selective-mode.md). add and remove are thin wrappers
 // over `config set vpn.protect.destinations`, so they share its validation,
 // its write elevation, and its live reload with its "Saved and applied"
 // report. list reads only.
 
 const protectUsage = `usage: dezhban protect <subcommand>
 
-  list                     Show the protected destinations and whether selective mode is on (no root)
-  add <ip|cidr>...         Protect destinations: they may leave only through the VPN
-  remove <ip|cidr>...      Stop protecting destinations
+  list                     Show the guarded destinations and whether selective mode is on (no root)
+  add <ip|cidr>...         Guard destinations: they may leave only through the VPN
+  remove <ip|cidr>...      Stop guarding destinations
 
 Selective mode guards ONLY these destinations; other traffic is NOT guarded.
 It is off until you turn it on:
@@ -29,7 +29,7 @@ It is off until you turn it on:
   sudo dezhban config set vpn.protect.mode selective   (restart required)
 
 add/remove apply live to a running dezhban. See docs/usage/config.md
-("Selective protection") and docs/concepts/modes.md.`
+("Selective mode") and docs/concepts/modes.md.`
 
 func cmdProtect(args []string) int {
 	if len(args) == 0 {
@@ -71,7 +71,7 @@ func cmdProtectList(args []string) int {
 		fmt.Println("selective mode: off — the guard protects all traffic; this list is not in use")
 	}
 	if len(p.Destinations) == 0 {
-		fmt.Println("no protected destinations")
+		fmt.Println("no guarded destinations")
 	}
 	for _, d := range p.Destinations {
 		fmt.Println("  " + d)
@@ -152,7 +152,7 @@ func editProtected(current []string, entries []netip.Prefix, add bool) (next []s
 	drop := make(map[string]bool, len(entries))
 	for _, e := range entries {
 		if !have[e.String()] {
-			return nil, false, fmt.Errorf("%s is not in the protected list (see: dezhban protect list)", canonEntry(e))
+			return nil, false, fmt.Errorf("%s is not in the list (see: dezhban protect list)", canonEntry(e))
 		}
 		drop[e.String()] = true
 	}

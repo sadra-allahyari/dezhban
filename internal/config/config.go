@@ -184,7 +184,7 @@ type Retired struct {
 	TookEffect bool
 }
 
-// Protect is the vpn.protect block (docs/adr/0017-selective-protection.md).
+// Protect is the vpn.protect block (docs/adr/0017-selective-mode.md).
 type Protect struct {
 	// Mode is "off" (the default: the guard) or "selective". Switching it
 	// changes which state machine the daemon runs, so it needs a restart.

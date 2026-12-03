@@ -12,7 +12,7 @@ New records use [template.md](template.md) and take the next free number.
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-single-guard-mode.md) | Collapse the two enforcement modes into one guard-only product | accepted, implemented |
+| [0001](0001-single-guard-mode.md) | Collapse the two enforcement modes into one guard-only product | accepted, implemented (amended by 0017: a second, explicitly configured selective mode) |
 | [0002](0002-standby-no-tunnel-posture.md) | Standby is the resting posture when no tunnel exists | accepted, implemented |
 | [0003](0003-biometric-token-over-existing-daemon.md) | Biometric-gated token over the existing daemon, not an SMAppService helper | accepted, implemented (storage mechanism superseded by 0012 — the token is a plain keychain item, and the app performs the biometric check) |
 | [0004](0004-switch-window-fully-disableable.md) | The switch window must be fully disableable | accepted, implemented |
@@ -28,7 +28,7 @@ New records use [template.md](template.md) and take the next free number.
 | [0014](0014-login-item-launch-marker.md) | The login item carries an explicit launch marker | accepted, implemented |
 | [0015](0015-complete-purge-semantics.md) | What a complete purge removes, and what it deliberately does not | accepted, implemented |
 | [0016](0016-bundle-identifiers-are-data-not-prose.md) | A bundle identifier is redacted by the key that names it | accepted, implemented |
-| [0017](0017-selective-protection.md) | Selective protection: protected destinations as a second, explicitly chosen mode (amends 0001) | accepted, implementation in progress |
+| [0017](0017-selective-mode.md) | Selective protection: protected destinations as a second, explicitly chosen mode (amends 0001) | accepted, implemented |
 
 > **0006 is the one to read first if you are touching the geo lookup.** It records why
 > the obvious implementation silently defeats the exit-country check, and it exists

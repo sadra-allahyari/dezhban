@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Selective protection's config rules (docs/adr/0017-selective-protection.md).
+// Selective mode's config rules (docs/adr/0017-selective-mode.md).
 
 // MaxProtected caps vpn.protect.destinations. It bounds the ruleset each
 // backend renders; on Windows the complement of N prefixes is up to N+1
@@ -16,7 +16,7 @@ const MaxProtected = 1024
 
 // Shortest prefixes accepted. Anything broader is "most of the internet",
 // and two halves of the internet are the default route in disguise, which
-// is guard mode, not selective protection.
+// is guard mode, not selective mode.
 const (
 	minProtectBits4 = 8
 	minProtectBits6 = 16
@@ -112,7 +112,7 @@ func ParseProtected(entries []string) ([]netip.Prefix, error) {
 		a := p.Addr()
 		switch {
 		case a.Is4() && p.Bits() < minProtectBits4, a.Is6() && p.Bits() < minProtectBits6:
-			return nil, fmt.Errorf("%q is too broad (shorter than /%d): protecting most of the internet is guard mode — turn selective mode off instead",
+			return nil, fmt.Errorf("%q is too broad (shorter than /%d): that much of the internet is what the guard is for — turn selective mode off instead",
 				s, map[bool]int{true: minProtectBits4, false: minProtectBits6}[a.Is4()])
 		case a.IsUnspecified():
 			return nil, fmt.Errorf("%q is the unspecified address", s)
@@ -126,7 +126,7 @@ func ParseProtected(entries []string) ([]netip.Prefix, error) {
 		out = append(out, p)
 	}
 	if len(out) > MaxProtected {
-		return nil, fmt.Errorf("%d protected destinations; at most %d are allowed", len(out), MaxProtected)
+		return nil, fmt.Errorf("%d guarded destinations; at most %d are allowed", len(out), MaxProtected)
 	}
 	return out, nil
 }
@@ -134,11 +134,11 @@ func ParseProtected(entries []string) ([]netip.Prefix, error) {
 var errSelectiveEmpty = errors.New("vpn.protect: selective mode needs at least one destination in vpn.protect.destinations")
 
 // validateProtect checks the vpn.protect block. The endpoint-overlap rule is
-// the lockout one: a protected prefix containing a VPN server address would
+// the lockout one: a guarded prefix containing a VPN server address would
 // cut the tunnel's own handshake off the physical link, so the VPN could never
 // connect. Only IP-literal endpoints can be checked here; an endpoint given as
 // a hostname, or learned at runtime, is still passed by the ruleset (endpoint
-// passes come before the protected set), which is the runtime half of this rule.
+// passes come before the guarded set), which is the runtime half of this rule.
 func validateProtect(c *Config) error {
 	p := c.VPN.Protect
 	switch p.Mode {
@@ -156,13 +156,13 @@ func validateProtect(c *Config) error {
 	for _, ep := range EffectiveEndpoints(c, nil) {
 		a, err := netip.ParseAddr(ep)
 		if err != nil {
-			continue // a hostname: resolved at runtime, passed ahead of the protected set
+			continue // a hostname: resolved at runtime, passed ahead of the guarded set
 		}
 		a = a.Unmap()
 		for _, pfx := range prefixes {
 			if pfx.Contains(a) {
 				return fmt.Errorf("vpn.protect.destinations: %s contains the VPN server address %s — "+
-					"protecting it would block the VPN's own connection; remove or narrow it", canonProtectString(pfx), ep)
+					"guarding it would block the VPN's own connection; remove or narrow it", canonProtectString(pfx), ep)
 			}
 		}
 	}

@@ -105,6 +105,27 @@ client says it is connected, and dezhban stays in STANDBY.
 [clients.md](clients.md) lists the names each client uses and how autodetect
 matches them.
 
+## Selective mode: a guarded site won't load, or the VPN won't connect
+
+In selective mode (`vpn.protect.mode: "selective"`) the guarded destinations
+can leave only through the VPN tunnel.
+
+- **A guarded site won't load with the VPN connected.** Check that dezhban sees
+  the tunnel: `dezhban status` should say "Guarding N destinations", not "VPN
+  down". If it says "VPN down" while the VPN is connected, the tunnel's interface is
+  not recognised; see "My VPN is connected but dezhban doesn't see a tunnel" above.
+  Also check that the site still uses the addresses you listed: selective mode matches IP addresses,
+  and a service that moved is unreachable at its new address only if you listed that
+  one too.
+- **The VPN will not connect after you added something.** You probably listed an
+  address the VPN needs before its tunnel exists: its login or API server, a
+  subscription host, or the resolver it starts with. dezhban refuses to protect a
+  configured VPN server address, but it cannot know about those. Remove the entry
+  (`sudo dezhban protect remove <it>`), or run `sudo dezhban panic` to remove every
+  rule at once.
+- **Everything else is fine, but the menubar app shows something odd.** The macOS
+  app does not know selective mode yet. `dezhban status` is the authority.
+
 ## VPN guard: tunnel dies, DNS fails ("no such host"), country lookups time out
 
 Symptom (from the daemon log):

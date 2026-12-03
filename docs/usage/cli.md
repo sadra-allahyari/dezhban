@@ -692,6 +692,27 @@ switch window: OPEN — Your real IP may be exposed until 3:04PM. The guard is r
 until: 2026-07-25T15:04:00Z
 ```
 
+## Protect only some destinations (selective mode)
+
+Selective mode guards **only** a list of destinations, and other traffic is **not**
+guarded. Read [why it is weaker than the guard](../concepts/modes.md#selective-mode-is-weaker-than-guard-mode)
+before turning it on.
+
+```sh
+dezhban protect list                              # the list, the mode, and what the daemon reports (no root)
+sudo dezhban protect add 203.0.113.0/24 198.51.100.7 2001:db8::/32
+sudo dezhban protect remove 198.51.100.7
+sudo dezhban config set vpn.protect.mode selective   # turn it on (restart required)
+dezhban print-rules --mode protect                # the exact ruleset it installs
+```
+
+`protect add` and `remove` are shorthand for `config set vpn.protect.destinations`:
+they validate the same way, need the same privilege (or the control token), and a
+running dezhban applies the new list live, reporting it as `Saved and applied`.
+Removing something that is not on the list is an error, not a no-op, and so is
+removing the last entry while selective mode is on. The rules for what may be
+listed are in [config.md](config.md#selective-mode-vpnprotect).
+
 ## Pause the guard temporarily
 
 For the times the *correct* traffic is the one the guard blocks — a domestic-only

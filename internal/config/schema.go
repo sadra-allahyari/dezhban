@@ -131,7 +131,7 @@ const (
 	anchorControl  = "usage/config.md#control-block"
 	anchorVPN      = "usage/config.md#vpn-block"
 	anchorAdvanced = "usage/config.md#advanced-tunables-vpnadvanced"
-	anchorProtect  = "usage/config.md#selective-protection-vpnprotect"
+	anchorProtect  = "usage/config.md#selective-mode-vpnprotect"
 )
 
 // tunables is the declared table, in the order surfaces should present it:
@@ -300,14 +300,14 @@ var tunables = []Tunable{
 
 	{
 		Key:       "vpn.protect.mode",
-		Label:     "Selective protection",
+		Label:     "Selective mode",
 		Kind:      KindString,
-		Help:      "\"off\" (the default) runs the guard. \"selective\" guards ONLY the protected destinations: they can leave only through the VPN, and all other traffic is NOT guarded.",
+		Help:      "\"off\" (the default) runs the guard. \"selective\" guards ONLY the listed destinations: they can leave only through the VPN, and all other traffic is NOT guarded.",
 		DocAnchor: anchorProtect,
 	},
 	{
 		Key:       "vpn.protect.destinations",
-		Label:     "Protected destinations",
+		Label:     "Guarded destinations",
 		Kind:      KindList,
 		Help:      "IP addresses and CIDR ranges that may leave this machine only through the VPN in selective mode. Up to 1024; no domain names yet.",
 		DocAnchor: anchorProtect,

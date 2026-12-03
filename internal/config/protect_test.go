@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Selective protection's config rules (docs/adr/0017-selective-protection.md).
+// Selective protection's config rules (docs/adr/0017-selective-mode.md).
 
 func protectCfg(mode string, dests ...string) Config {
 	c := Default()

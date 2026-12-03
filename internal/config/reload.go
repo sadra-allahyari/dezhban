@@ -125,7 +125,7 @@ var restartReasons = map[string]string{
 	"vpn.autoDiscoverEndpoints": "endpoint resolution is wired up at startup",
 	"vpn.tunnelInterfaces":      "the pinned tunnel set is resolved at startup",
 	"vpn.allowGeoProviders":     "the geo-provider resolver is wired into the run loop at startup",
-	"vpn.protect.mode":          "switching between the guard and selective protection changes which state machine the daemon runs",
+	"vpn.protect.mode":          "switching between the guard and selective mode changes which state machine dezhban runs",
 
 	"vpn.advanced.commandFreshness":      "the command-file poller is wired up at startup",
 	"vpn.advanced.tunnelPruneAfter":      "tunnel pruning is wired up at startup",

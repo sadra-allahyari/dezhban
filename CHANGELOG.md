@@ -19,6 +19,27 @@ before that point are in
 
 ### Added
 
+- **Selective mode: guard only a list of destinations.** With
+  `vpn.protect.mode: "selective"`, the IPs and CIDR ranges in
+  `vpn.protect.destinations` can leave the machine only through the VPN tunnel; if
+  the VPN is down they are unreachable, and **all other traffic is not guarded** and
+  keeps using your normal connection. It is for people who cannot run the whole
+  machine behind the VPN. It is off by default, and without the new keys nothing
+  changes: same rules, same behaviour. Read
+  [why it is weaker than the guard](docs/concepts/modes.md#selective-mode-is-weaker-than-guard-mode)
+  before turning it on. Design: [ADR-0017](docs/adr/0017-selective-mode.md).
+  - Protects from the first second, even before the VPN has ever connected; it
+    cannot lock you out, only cut the listed destinations.
+  - A blocked exit country still cuts the whole machine (FULL BLOCK). `switch` and
+    `pause` never lift protection; no automatic redial window opens.
+  - `dezhban protect list|add|remove` manage the list, applied live.
+    `print-rules --mode protect` shows the ruleset. `status` says "Protecting N
+    destinations" and always adds "Other traffic is NOT guarded".
+  - The list is checked at load: IPs and CIDRs only (no domain names yet), nothing
+    broader than /8 or /16, no loopback, link-local or multicast, nothing that
+    contains a VPN server address, at most 1024 entries.
+  - The macOS menubar app does not know this mode yet; use `dezhban status`.
+
 - **Autodetect recognises the TUN devices of v2rayN and Xray.** Interfaces whose
   names start with `singbox` (v2rayN's TUN mode creates `singbox_tun`) or `xray`
   (Xray's TUN inbound, `xray0`) are now treated as VPN tunnels, under the same

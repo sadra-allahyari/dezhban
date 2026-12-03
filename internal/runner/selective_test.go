@@ -15,7 +15,7 @@ import (
 	"github.com/behnam-rk/dezhban/internal/state"
 )
 
-// Selective mode (docs/adr/0017-selective-protection.md): these tests pin how
+// Selective mode (docs/adr/0017-selective-mode.md): these tests pin how
 // the run loop differs from the guard when Options.Protected is set.
 
 var selProtected = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}

@@ -88,17 +88,17 @@ func CanActivate(statePath string) GateResult {
 		return GateResult{OK: true, Reason: "guard is healthy — the tunnel carries traffic during the restart", Posture: snap.Posture}
 	case render.PostureProtect:
 		// Selective mode (docs/adr/0017): same rule as the guard. With a tunnel
-		// up the protected destinations route through it during the restart;
+		// up the guarded destinations route through it during the restart;
 		// with none up, the rules being restarted are the only thing keeping
 		// them off the physical link.
 		if render.GuardHoldsDownedTunnel(snap) {
 			return GateResult{
 				OK:      false,
-				Reason:  "selective protection is holding a downed tunnel — a restart would briefly expose the protected destinations",
+				Reason:  "selective mode is holding a downed tunnel — a restart would briefly expose the guarded destinations",
 				Posture: snap.Posture,
 			}
 		}
-		return GateResult{OK: true, Reason: "selective protection is healthy — the tunnel carries protected traffic during the restart", Posture: snap.Posture}
+		return GateResult{OK: true, Reason: "selective mode is healthy — the tunnel carries guarded traffic during the restart", Posture: snap.Posture}
 	case render.PostureStandby:
 		return GateResult{OK: true, Reason: "standby — no rules are installed, nothing to interrupt", Posture: snap.Posture}
 	case render.PostureFullBlock:

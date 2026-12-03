@@ -84,7 +84,7 @@ Commands:
   resume      End an open pause early
   hold        Keep the next VPN drop cut: no automatic redial window
   vpn         Manage VPN profiles and learned endpoints (list/add/remove/import/…)
-  protect     Selective mode's protected destinations (list/add/remove)
+  protect     Selective mode's guarded destinations (list/add/remove)
   setup       Interactive wizard to create or update the config
   config      Inspect or change the config without hand-editing JSON
   token       Enroll/remove the control token that authorises password-free config changes
@@ -872,7 +872,7 @@ func liveSettingsFrom(cfg *config.Config) runner.LiveSettings {
 	}
 }
 
-// protectedPrefixes is selective mode's protected set for the runner, or nil
+// protectedPrefixes is selective mode's guarded set for the runner, or nil
 // when selective mode is off. The config has already been validated, so an
 // error here means it was not; returning nil then keeps a guard-mode daemon a
 // guard-mode daemon, and a selective one refuses to start (see runVPN).
@@ -1735,6 +1735,12 @@ func cmdValidate(args []string) int {
 	fmt.Printf("  poll interval:     %s\n", cfg.PollInterval)
 	fmt.Printf("  vpn tunnels:       %s\n", strings.Join(cfg.VPN.TunnelInterfaces, ", "))
 	fmt.Printf("  vpn endpoints:     %s\n", strings.Join(cfg.VPN.Endpoints, ", "))
+	switch p := cfg.VPN.Protect; {
+	case p.Selective():
+		fmt.Printf("  selective mode:    ON — %d guarded destination(s); other traffic is NOT guarded\n", len(p.Destinations))
+	case len(p.Destinations) > 0:
+		fmt.Printf("  selective mode:    off (%d destination(s) listed, not in use)\n", len(p.Destinations))
+	}
 	// Inert keys — retired, renamed, or simply unrecognised — are not an error;
 	// the config is valid and will run. But `validate` is exactly where someone
 	// checks whether their file says what they think it says, so a key that does
@@ -1901,7 +1907,7 @@ func policyForMode(cfg *config.Config, log *slog.Logger, mode string) (firewall.
 		return vpnInput().SwitchWindow(), nil
 	case "protect":
 		if !cfg.VPN.Protect.Selective() {
-			return firewall.Policy{}, fmt.Errorf("mode %q renders selective protection, which is off in this config (vpn.protect.mode); see docs/usage/config.md#selective-protection-vpnprotect", mode)
+			return firewall.Policy{}, fmt.Errorf("mode %q renders selective mode, which is off in this config (vpn.protect.mode); see docs/usage/config.md#selective-mode-vpnprotect", mode)
 		}
 		return vpnInput().Protect(), nil
 	case "legacy":

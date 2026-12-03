@@ -486,7 +486,7 @@ func postureName(blocked, window, standby bool) string {
 	}
 }
 
-// selective reports whether the daemon runs selective protection (ADR-0017).
+// selective reports whether the daemon runs selective mode (ADR-0017).
 func (o Options) selective() bool { return len(o.Protected) > 0 }
 
 // postureOf is postureName with selective mode's healthy posture named
@@ -501,9 +501,9 @@ func (o Options) postureOf(blocked, window, standby bool) string {
 }
 
 // selectiveNothingToRelax is the answer to a switch or pause in selective mode
-// outside FULL BLOCK: protected destinations are never lifted (ADR-0017, D3),
+// outside FULL BLOCK: guarded destinations are never lifted (ADR-0017, D3),
 // and everything else is already open.
-const selectiveNothingToRelax = "selective mode — nothing to relax: other traffic is already open, and protected destinations are never lifted (remove one with `dezhban protect remove` to reach it without the VPN)"
+const selectiveNothingToRelax = "selective mode — nothing to relax: other traffic is already open, and guarded destinations are never lifted (remove one with `dezhban protect remove` to reach it without the VPN)"
 
 // shouldArmAtBoot decides whether vpn.armAtBoot should override an
 // AutoArm-computed standby=true into an armed start. Both conditions must
@@ -851,7 +851,7 @@ func (o Options) runGuard(ctx context.Context) error {
 	//      exists), which turns first-run into a lockout event by design.
 	// Selective mode never rests in STANDBY (ADR-0017, D1): protected
 	// destinations must be unreachable off-tunnel from the first second. It
-	// cannot lock the host out — everything but the protected set stays open —
+	// cannot lock the host out — everything but the guarded set stays open —
 	// which is the whole reason ADR-0002's gating exists and does not apply.
 	if o.selective() {
 		standby = false
@@ -887,7 +887,7 @@ func (o Options) runGuard(ctx context.Context) error {
 	// names are just pinned — so this up-tunnel hazard cannot apply; arming out
 	// of standby re-checks endpoints at arm time (tryAutoArm).
 	// Not in selective mode: its physical link is open for everything but the
-	// protected set, so the tunnel's own transport is never cut.
+	// guarded set, so the tunnel's own transport is never cut.
 	if !standby && len(tunnels) > 0 && len(endpoints) == 0 && !o.selective() {
 		return fmt.Errorf("refusing to start: the VPN tunnel (%s) is up but dezhban does not know its server "+
 			"address, and the guard blocks all outbound traffic on the physical link — including the tunnel's own "+
@@ -1607,7 +1607,7 @@ func (o Options) runGuard(ctx context.Context) error {
 		relaxation := "all outbound allowed"
 		switch {
 		case o.selective():
-			relaxation = "full block lifted to selective protection (protected destinations stay tunnel-only)"
+			relaxation = "full block lifted to selective mode (guarded destinations stay tunnel-only)"
 		case o.windowRestricted():
 			relaxation = "egress relaxed to configured protocols/ports"
 		}
@@ -1646,7 +1646,7 @@ func (o Options) runGuard(ctx context.Context) error {
 		// line covers trigger 2 in full — including dropping a stale refusal and
 		// disarming its retry timer via the existing "no longer available"
 		// handling in grantAutoWindow.
-		// Never in selective mode: a drop there cuts only the protected set, so
+		// Never in selective mode: a drop there cuts only the guarded set, so
 		// the VPN can already redial over the open physical link — there is
 		// nothing for an automatic window to relax.
 		return o.RedialWindow > 0 && !windowActive && !standby && !blocked && sawTunnelUp &&
@@ -2512,7 +2512,7 @@ func (o Options) runGuard(ctx context.Context) error {
 	// must not be able to lengthen a live relaxation of the guard. New window
 	// settings apply to the next one.
 	applyLive = func(ls LiveSettings) {
-		// The protected list is adopted only while selective mode stays on at
+		// The list is adopted only while selective mode stays on at
 		// both ends: switching between guard and selective changes which state
 		// machine runs, so vpn.protect.mode needs a restart (config reports it)
 		// and an empty list here means "mode turned off on disk", not "protect
@@ -2522,7 +2522,7 @@ func (o Options) runGuard(ctx context.Context) error {
 		policyChanged := ls.AllowPhysicalDNS != o.AllowPhysicalDNS ||
 			ls.AllowLocalNetwork != o.AllowLocalNetwork || protectedChanged
 		if protectedChanged {
-			o.Log.Info("selective mode: protected destinations changed",
+			o.Log.Info("selective mode: guarded destinations changed",
 				"from", len(firewall.CanonPrefixes(o.Protected)), "to", len(firewall.CanonPrefixes(ls.Protected)))
 			o.Protected = ls.Protected
 		}
@@ -3375,7 +3375,7 @@ func (o Options) policyInput(tunnels []string, endpoints, providers []netip.Addr
 // must be re-applied to admit a newly-appeared tunnel or endpoint.
 //
 // A selective-mode window counts as restricted: it renders as the protect
-// posture, which names the tunnels, endpoints and protected set, so it must be
+// posture, which names the tunnels, endpoints and guarded set, so it must be
 // re-applied when any of those change, exactly like a restricted window.
 func (o Options) windowRestricted() bool {
 	return len(o.WindowProtos) > 0 || len(o.WindowPorts) > 0 || o.selective()
@@ -3385,7 +3385,7 @@ func (o Options) windowRestricted() bool {
 // sets plus any configured restriction knobs.
 //
 // providers matter only in selective mode, where a window renders as the
-// protect posture and the provider addresses are part of its protected set
+// protect posture and the provider addresses are part of its guarded set
 // (firewall.PolicyInput.Protect); a guard-mode window ignores them.
 func (o Options) windowPolicy(tunnels []string, endpoints, providers []netip.Addr) firewall.Policy {
 	return o.policyInput(tunnels, endpoints, providers).SwitchWindow()

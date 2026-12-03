@@ -66,7 +66,7 @@ dev tooling only, never the daemon path); non-TTY prints the grouped menu
 
 Subcommands: `run`, `block`, `unblock`, `status`, `panic`, `install`, `uninstall`,
 `start`, `stop`, `restart`, `detect-vpn`, `validate`, `print-rules`, `doctor`, `monitor`,
-`switch`, `pause`, `resume`, `hold`, `vpn`, `setup`, `config`, `token`, `logs`,
+`switch`, `pause`, `resume`, `hold`, `vpn`, `protect`, `setup`, `config`, `token`, `logs`,
 `report`, `completion`, `upgrade`, `version`, `help` (also `--help`/`-h`; `--version` aliases `version`),
 plus three globals: `-v`/`--verbose`, `--no-sudo` (skip auto-elevation),
 `--no-daemon` (skip the control socket, act on the firewall directly).
@@ -74,14 +74,15 @@ plus three globals: `-v`/`--verbose`, `--no-sudo` (skip auto-elevation),
 The **privileged set** — requires root/admin — is exactly: `run`, `block`,
 `unblock`, `panic`, `install`, `uninstall`, `start`, `stop`, `restart`, `switch`,
 `pause`, `resume`, `vpn add`/`remove`/`promote`/`forget`/`import` (but not
-`vpn list`/`show`), `setup` (but not `setup --questions`, which asks nothing and only reports what
+`vpn list`/`show`), `protect add`/`remove` (but not `protect list`; like `config set`,
+they elevate only the write), `setup` (but not `setup --questions`, which asks nothing and only reports what
 the wizard would ask), `config set`/`edit`/`preset apply`, `token enroll`/`forget` (but not
 `token status`), and `upgrade download`/`upgrade apply` (macOS only — `download`'s staging directory is root-owned so a local user
 can't swap the verified `.pkg` before `apply` installs it). `switch`, `pause`,
 and `resume` are usually passwordless in practice: they ask the running daemon
 over its control socket first (gated by `control.allowSwitchOps`/
 `control.allowPauseOps` respectively) and only fall back to the root-owned
-command file when no daemon answers. Everything else — `status`, `detect-vpn`,
+command file when no daemon answers. Everything else — `status`, `detect-vpn`, `protect list`,
 `validate`, `print-rules` (except `--installed`, which reads the firewall and so
 needs root), `logs`, `report`, `doctor`, `monitor`, `vpn list`/`show`,
 `config show`/`path`/`schema`/`preset list`/`preset show`/`preset diff`, `token status`,
@@ -156,8 +157,8 @@ The design depends on these invariants (rationale in
   silently disable the kill switch, and globally-routable multicast (`232/8`,
   `233/8`, `ff0e::/16`) has no place in a pass justified by "this traffic never
   leaves the building" ([docs/adr/0005](docs/adr/0005-allow-local-network-by-default.md)).
-- The `guard` / `fullblock` / `switch` mode strings and the state-file JSON keys
-  (including `switch-window`, `activeProfile`, `switch`) are stable identifiers
+- The `guard` / `fullblock` / `switch` / `protect` mode strings and the state-file JSON keys
+  (including `switch-window`, `protect`, `protected`, `activeProfile`, `switch`) are stable identifiers
   (used by `print-rules --mode` and `status --json`) — do not rename them.
   **`legacy` was deliberately thawed and removed** with the fallback model
   ([docs/adr/0001](docs/adr/0001-single-guard-mode.md)); `print-rules --mode legacy`
@@ -272,6 +273,22 @@ The design depends on these invariants (rationale in
   unconditionally: that collapses back into ADR-0002's rejected "Alternative
   1" (fail closed until a VPN exists), which turns first-run into a lockout
   event by design. See [docs/adr/0008](docs/adr/0008-arm-at-boot.md).
+
+- **Selective mode ([docs/adr/0017](docs/adr/0017-selective-mode.md)) is the one
+  sanctioned second mode, chosen only by configured intent** (`vpn.protect.mode:
+  "selective"`, restart-required) and never by runtime state: a VPN drop must never
+  downgrade an armed guard (ADR-0001's rejected Alternative 1 stays rejected). Its
+  posture `protect` is a default deny plus passes for loopback, the CONCRETE tunnel
+  interfaces (never tunnel groups: the physical link is open, so a class pass could
+  carry guarded traffic through a tunnel that is not the VPN), the endpoints, and
+  the COMPLEMENT of the guarded set, built only by `firewall.PolicyInput.Protect`.
+  Keep the guarded set where it cannot be emptied on its own: inline in nft (never
+  a named set, whose flush would turn `daddr != @set` into "pass all"), a table in
+  pf (never an inline negated list, which pf expands into rules matching everything).
+  The geo-provider addresses are always in the guarded set, and a geo reading taken
+  with no tunnel up is discarded, because the physical link is open and it would
+  measure the user's real country. Selective mode has no STANDBY, opens no automatic
+  redial window, and its windows never lift protection.
 
 ## Conventions
 

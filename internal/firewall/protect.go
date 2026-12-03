@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// Selective protection (docs/adr/0017-selective-protection.md).
+// Selective protection (docs/adr/0017-selective-mode.md).
 //
 // Every backend renders ModeProtect with the same shape as the guard: a default
 // deny, then passes for loopback, the concrete tunnel interfaces, the VPN

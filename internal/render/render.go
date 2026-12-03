@@ -229,16 +229,16 @@ func guardDisplay(s state.Snapshot) Display {
 // is NOT guarded: the posture's whole risk is a user who reads "protecting" as
 // "the kill switch is on".
 func protectDisplay(s state.Snapshot) Display {
-	// "3 destinations" in the headline, "3 protected destinations" in a
+	// "3 destinations" in the headline, "3 guarded destinations" in a
 	// sentence that would otherwise lose the word.
-	n, what := "your destinations", "your protected destinations"
+	n, what := "your destinations", "your guarded destinations"
 	switch s.Protected {
 	case 0:
 	case 1:
-		n, what = "1 destination", "1 protected destination"
+		n, what = "1 destination", "1 guarded destination"
 	default:
 		n = fmt.Sprintf("%d destinations", s.Protected)
-		what = fmt.Sprintf("%d protected destinations", s.Protected)
+		what = fmt.Sprintf("%d guarded destinations", s.Protected)
 	}
 	if GuardHoldsDownedTunnel(s) {
 		detail := "No VPN tunnel is up, so " + what + " cannot be reached until it reconnects. " +
@@ -248,13 +248,13 @@ func protectDisplay(s state.Snapshot) Display {
 		}
 		return Display{
 			Key:      KeyWarning,
-			Headline: "VPN down — protected destinations cut",
+			Headline: "VPN down — guarded destinations cut",
 			Detail:   detail,
 		}
 	}
 	return Display{
 		Key:      KeyOn,
-		Headline: "Protecting " + n,
+		Headline: "Guarding " + n,
 		Detail:   "They leave only through your VPN tunnel. Other traffic is NOT guarded.",
 	}
 }
@@ -578,7 +578,7 @@ func pendingAction(to string) string {
 	case PostureGuard:
 		return "Restoring the guard"
 	case PostureProtect:
-		return "Restoring selective protection"
+		return "Restoring the selective guard"
 	default:
 		return "Changing posture to " + to
 	}

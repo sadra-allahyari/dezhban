@@ -572,9 +572,9 @@ func TestProtectDisplay(t *testing.T) {
 		wantKey      string
 		wantHeadline string
 	}{
-		{"tunnel up", state.Snapshot{Posture: "protect", Protected: 3, Tunnels: upTun}, KeyOn, "Protecting 3 destinations"},
-		{"one destination", state.Snapshot{Posture: "protect", Protected: 1, Tunnels: upTun}, KeyOn, "Protecting 1 destination"},
-		{"tunnel down", state.Snapshot{Posture: "protect", Protected: 3, Tunnels: downTun}, KeyWarning, "VPN down — protected destinations cut"},
+		{"tunnel up", state.Snapshot{Posture: "protect", Protected: 3, Tunnels: upTun}, KeyOn, "Guarding 3 destinations"},
+		{"one destination", state.Snapshot{Posture: "protect", Protected: 1, Tunnels: upTun}, KeyOn, "Guarding 1 destination"},
+		{"tunnel down", state.Snapshot{Posture: "protect", Protected: 3, Tunnels: downTun}, KeyWarning, "VPN down — guarded destinations cut"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
