@@ -11,10 +11,11 @@ import (
 // The sections of the reference that *define* keys, as opposed to comparing,
 // renaming or retiring them.
 var definitionSections = map[string]bool{
-	"Fields":                             true,
-	"`control` block":                    true,
-	"`vpn` block":                        true,
-	"Advanced tunables (`vpn.advanced`)": true,
+	"Fields":                               true,
+	"`control` block":                      true,
+	"`vpn` block":                          true,
+	"Advanced tunables (`vpn.advanced`)":   true,
+	"Selective protection (`vpn.protect`)": true,
 }
 
 // A *lone* code span in the first cell, exactly as help.rowKey requires — nothing

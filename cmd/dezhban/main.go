@@ -771,6 +771,7 @@ func assembleOptions(cfg *config.Config, cfgPath string, log *slog.Logger, ov ru
 		AutoDetect:        cfg.VPN.AutoDetect,
 		AllowPhysicalDNS:  cfg.VPN.AllowPhysicalDNS,
 		AllowLocalNetwork: cfg.VPN.AllowLocalNetwork,
+		Protected:         protectedPrefixes(cfg),
 		ResolveEndpoints:  func(ctx context.Context) netdetect.EndpointSet { return epSrc.Resolve(ctx) },
 		ResolveProviders:  resolveProviders,
 		LookupIPv6:        realMon.OnceIPv6,
@@ -864,7 +865,23 @@ func liveSettingsFrom(cfg *config.Config) runner.LiveSettings {
 		AllowSwitchOps:          cfg.Control.AllowSwitchOps,
 		AllowPauseOps:           cfg.Control.AllowPauseOps,
 		AllowConfigOps:          cfg.Control.AllowConfigOps,
+		Protected:               protectedPrefixes(cfg),
 	}
+}
+
+// protectedPrefixes is selective mode's protected set for the runner, or nil
+// when selective mode is off. The config has already been validated, so an
+// error here means it was not; returning nil then keeps a guard-mode daemon a
+// guard-mode daemon, and a selective one refuses to start (see runVPN).
+func protectedPrefixes(cfg *config.Config) []netip.Prefix {
+	if !cfg.VPN.Protect.Selective() {
+		return nil
+	}
+	ps, err := config.ParseProtected(cfg.VPN.Protect.Destinations)
+	if err != nil {
+		return nil
+	}
+	return ps
 }
 
 // buildWatcher constructs the tunnel watcher, or returns nil when there is
@@ -1008,6 +1025,7 @@ func blockPlan(cfg *config.Config, log *slog.Logger, guard bool) (blockDecision,
 		AllowLocalNetwork: cfg.VPN.AllowLocalNetwork,
 		WindowProtos:      cfg.VPN.Advanced.WindowProtocols,
 		WindowPorts:       cfg.VPN.Advanced.WindowPorts,
+		Protected:         protectedPrefixes(cfg),
 	}
 	pol := in.FullBlock()
 	if guard {
@@ -1866,6 +1884,9 @@ func policyForMode(cfg *config.Config, log *slog.Logger, mode string) (firewall.
 			AllowLocalNetwork: cfg.VPN.AllowLocalNetwork,
 			WindowProtos:      cfg.VPN.Advanced.WindowProtocols,
 			WindowPorts:       cfg.VPN.Advanced.WindowPorts,
+			// In selective mode "guard" and "switch" render as the protect
+			// posture, exactly as the daemon installs them (ADR-0017).
+			Protected: protectedPrefixes(cfg),
 		}
 	}
 	switch mode {
@@ -1875,10 +1896,15 @@ func policyForMode(cfg *config.Config, log *slog.Logger, mode string) (firewall.
 		return vpnInput().FullBlock(), nil
 	case "switch":
 		return vpnInput().SwitchWindow(), nil
+	case "protect":
+		if !cfg.VPN.Protect.Selective() {
+			return firewall.Policy{}, fmt.Errorf("mode %q renders selective protection, which is off in this config (vpn.protect.mode); see docs/usage/config.md#selective-protection-vpnprotect", mode)
+		}
+		return vpnInput().Protect(), nil
 	case "legacy":
 		return firewall.Policy{}, fmt.Errorf("mode %q was removed: dezhban has a single guard state machine now (see docs/adr/0001-single-guard-mode.md)", mode)
 	default:
-		return firewall.Policy{}, fmt.Errorf("unknown mode %q (valid: guard, fullblock, switch)", mode)
+		return firewall.Policy{}, fmt.Errorf("unknown mode %q (valid: guard, fullblock, switch, protect)", mode)
 	}
 }
 
@@ -1889,7 +1915,7 @@ func policyForMode(cfg *config.Config, log *slog.Logger, mode string) (firewall.
 func cmdPrintRules(args []string) int {
 	fs := flag.NewFlagSet("print-rules", flag.ExitOnError)
 	cfgPath := fs.String("config", "", "path to config file (JSON)")
-	mode := fs.String("mode", "guard", "policy to render: guard, fullblock, or switch")
+	mode := fs.String("mode", "guard", "policy to render: guard, fullblock, switch, or protect")
 	appliedOnly := fs.Bool("applied", false, "print the ruleset dezhban last applied, instead of rendering one")
 	installed := fs.Bool("installed", false, "read dezhban's rules back out of the kernel (needs root)")
 	asJSON := fs.Bool("json", false, "machine-readable output (with --applied or --installed)")

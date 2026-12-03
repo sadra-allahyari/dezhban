@@ -15,6 +15,10 @@ import (
 type roundTripCase struct {
 	set  string
 	want string
+	// prep, when set, adjusts the base config before the key is set: for a
+	// key whose value is only valid alongside another (selective mode needs a
+	// protected destination).
+	prep func(*config.Config)
 }
 
 // roundTripCases must cover every key in configFields — TestConfigKeyRoundTrip
@@ -36,14 +40,18 @@ var roundTripCases = map[string]roundTripCase{
 	"vpn.allowPhysicalDNS":      {set: "false", want: "false"},
 	"vpn.allowGeoProviders":     {set: "false", want: "false"},
 	"vpn.allowLocalNetwork":     {set: "false", want: "false"},
-	"vpn.autoArm":               {set: "false", want: "false"},
-	"vpn.armAtBoot":             {set: "false", want: "false"},
-	"vpn.switchWindow":          {set: "7s", want: "7s"},
-	"vpn.redialWindow":          {set: "45s", want: "45s"},
-	"vpn.pauseMax":              {set: "12m", want: "12m0s"},
-	"vpn.endpointRefresh":       {set: "2m", want: "2m0s"},
-	"vpn.endpointGrace":         {set: "9m", want: "9m0s"},
-	"vpn.tunnelWatch":           {set: "3s", want: "3s"},
+	"vpn.protect.mode": {set: "Selective", want: "selective", prep: func(c *config.Config) {
+		c.VPN.Protect.Destinations = []string{"192.0.2.0/24"}
+	}},
+	"vpn.protect.destinations": {set: "203.0.113.77/24, 198.51.100.7/32,203.0.113.0/24", want: "203.0.113.0/24,198.51.100.7"},
+	"vpn.autoArm":              {set: "false", want: "false"},
+	"vpn.armAtBoot":            {set: "false", want: "false"},
+	"vpn.switchWindow":         {set: "7s", want: "7s"},
+	"vpn.redialWindow":         {set: "45s", want: "45s"},
+	"vpn.pauseMax":             {set: "12m", want: "12m0s"},
+	"vpn.endpointRefresh":      {set: "2m", want: "2m0s"},
+	"vpn.endpointGrace":        {set: "9m", want: "9m0s"},
+	"vpn.tunnelWatch":          {set: "3s", want: "3s"},
 
 	"control.enabled":        {set: "false", want: "false"},
 	"control.allowSwitchOps": {set: "false", want: "false"},
@@ -80,6 +88,9 @@ func TestConfigKeyRoundTrip(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			p := filepath.Join(t.TempDir(), "c.json")
 			base := config.Default()
+			if tc.prep != nil {
+				tc.prep(&base)
+			}
 			if err := config.Save(p, &base); err != nil {
 				t.Fatal(err)
 			}

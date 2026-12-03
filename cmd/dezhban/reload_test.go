@@ -39,6 +39,7 @@ func TestLiveSettingsFromMapsEveryField(t *testing.T) {
 	cfg.VPN.Advanced.WindowDiscoveryInterval = time.Second
 	cfg.VPN.Advanced.VerifyInterval = time.Minute
 	cfg.VPN.Advanced.LivenessRedial = true
+	cfg.VPN.Protect = config.Protect{Mode: config.ProtectSelective, Destinations: []string{"192.0.2.0/24"}}
 
 	got := reflect.ValueOf(liveSettingsFrom(&cfg))
 	typ := got.Type()

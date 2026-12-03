@@ -198,6 +198,7 @@ func TestMergeLiveCoversExactlyTheLiveKeys(t *testing.T) {
 	cur.VPN.PauseMax = base.VPN.PauseMax + time.Second
 	cur.VPN.EndpointRefresh = base.VPN.EndpointRefresh + time.Second
 	cur.VPN.EndpointGrace = base.VPN.EndpointGrace + time.Second
+	cur.VPN.Protect.Destinations = append(append([]string(nil), base.VPN.Protect.Destinations...), "192.0.2.0/24")
 	cur.Control.AllowSwitchOps = !base.Control.AllowSwitchOps
 	cur.Control.AllowPauseOps = !base.Control.AllowPauseOps
 	cur.Control.AllowConfigOps = !base.Control.AllowConfigOps
