@@ -356,6 +356,25 @@ func TestATruncatedEndpointsArrayIsStillRedacted(t *testing.T) {
 	}
 }
 
+// A proxy-core TUN name says which circumvention client the host runs
+// (v2rayN's sing-box TUN, Xray's TUN), which is as identifying as a provider
+// name. netdetect recognises them, so a bundle must not carry them.
+func TestAProxyCoreTunnelNameIsRedacted(t *testing.T) {
+	got := New(true).JSON(`{"vpn":{"tunnelInterfaces":["singbox_tun","xray0","utun4"]}}`)
+	for _, leak := range []string{"singbox", "xray"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("%q survived: %s", leak, got)
+		}
+	}
+	if !strings.Contains(got, `"utun4"`) {
+		t.Errorf("utun4 was redacted: %s", got)
+	}
+	tun := New(true).JSON(`{"tunnels":[{"name":"singbox_tun","detail":"singbox_tun up"}]}`)
+	if strings.Contains(tun, "singbox") {
+		t.Errorf("tunnels[] leaked singbox_tun: %s", tun)
+	}
+}
+
 // An interface name the user's VPN client created names the provider.
 // netdetect recognises `nordlynx`, `proton` and `gpd` by name for exactly that
 // reason, and no shape can see them. The kernel's own names stay: every host has
