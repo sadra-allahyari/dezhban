@@ -1,7 +1,7 @@
 # ADR-0017: Selective protection — a second, explicitly chosen enforcement mode for protected destinations
 
 **Date**: 2026-12-03
-**Status**: proposed (owner decisions D1–D4 recorded 2026-12-03; awaiting approval to implement)
+**Status**: accepted (2026-12-03), implementation in progress
 **Deciders**: Sadra Allahyari (fork owner)
 **Amends**: [ADR-0001](0001-single-guard-mode.md) (narrowly — see "Relationship to ADR-0001")
 

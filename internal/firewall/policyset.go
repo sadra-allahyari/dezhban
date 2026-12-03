@@ -42,6 +42,11 @@ type PolicyInput struct {
 	// passing all outbound.
 	WindowProtos []string
 	WindowPorts  []int
+	// Protected are the protected destinations of selective mode (ADR-0017).
+	// Non-empty means selective mode: the healthy posture and every window
+	// render as Protect() instead of Guard()/SwitchWindow(). Empty means the
+	// guard, exactly as before.
+	Protected []netip.Prefix
 }
 
 // canonAddrs returns addrs with every IPv4-in-IPv6 address unmapped, dropping
@@ -135,7 +140,12 @@ func (in PolicyInput) FullBlock() Policy {
 // refuse it) because it would pass nothing at all: a total lockout wearing the
 // name of the healthy posture. The endpoints-open FullBlock shape is physically
 // fail-closed while still letting the daemon run before any VPN has connected.
+//
+// In selective mode (Protected non-empty) the standing posture is Protect().
 func (in PolicyInput) Guard() Policy {
+	if len(in.Protected) > 0 {
+		return in.Protect()
+	}
 	if len(in.Tunnels) == 0 && len(in.TunnelGroups) == 0 {
 		return in.FullBlock()
 	}
@@ -155,7 +165,13 @@ func (in PolicyInput) Guard() Policy {
 //
 // No AllowPhysicalDNS: an unrestricted window already passes everything, and the
 // restricted form renders its own DNS pass unconditionally.
+//
+// In selective mode a window never lifts protection (ADR-0017, D3): it renders
+// as Protect(), which already passes everything except the protected set.
 func (in PolicyInput) SwitchWindow() Policy {
+	if len(in.Protected) > 0 {
+		return in.Protect()
+	}
 	return Policy{
 		Mode:         ModeSwitchWindow,
 		TunnelIfaces: in.Tunnels,
@@ -167,6 +183,27 @@ func (in PolicyInput) SwitchWindow() Policy {
 		// passes all outbound. Carrying it means a restricted window does not
 		// silently break the LAN that GUARD on either side of it keeps working.
 		AllowLocalNetwork: in.AllowLocalNetwork,
+	}
+}
+
+// Protect is selective protection's posture (ADR-0017): the protected
+// destinations leave only through a concrete tunnel interface, everything else
+// passes. Valid with no tunnel at all: the protected set is then unreachable,
+// which is the point, and nothing else is affected.
+//
+// TunnelGroups are deliberately dropped. The guard can pass a whole tunnel
+// class because anything such a tunnel carries is re-encapsulated onto a
+// blocked physical link; here the physical link is open, so a class pass could
+// let protected traffic out through a tunnel that is not the VPN.
+// AllowPhysicalDNS and AllowLocalNetwork are not carried either: the
+// complement pass already covers every destination they would open, unless the
+// user protected it, in which case protecting it is what they asked for.
+func (in PolicyInput) Protect() Policy {
+	return Policy{
+		Mode:            ModeProtect,
+		TunnelIfaces:    in.Tunnels,
+		VPNEndpoints:    canonAddrs(in.Endpoints),
+		ProtectPrefixes: CanonPrefixes(in.Protected),
 	}
 }
 

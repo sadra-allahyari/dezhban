@@ -45,6 +45,9 @@ func (b *nftBackend) Apply(p Policy) error {
 	if p.Mode == ModeGuard && len(p.TunnelIfaces) == 0 && len(p.TunnelGroups) == 0 {
 		return fmt.Errorf("guard mode requires at least one tunnel interface or group")
 	}
+	if err := checkProtect(p); err != nil {
+		return err
+	}
 	ruleset := renderNftRuleset(p)
 	// `nft -c -f -` checks the ruleset without committing it, so a bad allowlist
 	// can't half-apply, exactly like pf's `-n` validate step.
@@ -256,6 +259,20 @@ func renderNftRuleset(p Policy) string {
 		emitDaddrAccepts(rule, p.VPNEndpoints, "")
 		emitAllowPhysicalDNS(rule, p)
 		emitLocalNetwork(rule, p)
+	case ModeProtect:
+		// Selective protection (ADR-0017): the protected set leaves only via a
+		// concrete tunnel; everything else passes on any interface. The set is
+		// INLINE (anonymous), never a named set: a named set could be flushed
+		// on its own, turning `daddr != @set` into "pass everything" while the
+		// table and its drop policy still look intact to IsBlocked. Removing an
+		// inline rule instead fails closed.
+		if len(p.TunnelIfaces) > 0 {
+			rule(fmt.Sprintf("oifname %s accept", nftIfaceSet(p.TunnelIfaces)))
+		}
+		emitDaddrAccepts(rule, p.VPNEndpoints, "")
+		v4, v6 := splitPrefixFamilies(p.ProtectPrefixes)
+		emitProtectComplement(rule, "ip", "ipv4", v4)
+		emitProtectComplement(rule, "ip6", "ipv6", v6)
 	default: // ModeFullBlock
 		// Drop the tunnel-iface accept so no user traffic can egress to a
 		// forbidden exit, but KEEP the endpoint accepts so the encrypted
@@ -271,6 +288,20 @@ func renderNftRuleset(p Policy) string {
 		emitLocalNetwork(rule, p)
 	}
 	return b.String()
+}
+
+// emitProtectComplement renders the pass for every destination of one family
+// outside the protected set. A family with nothing protected passes whole.
+func emitProtectComplement(rule func(string), match, nfproto string, ps []netip.Prefix) {
+	if len(ps) == 0 {
+		rule("meta nfproto " + nfproto + " accept")
+		return
+	}
+	parts := make([]string, len(ps))
+	for i, p := range ps {
+		parts[i] = prefixString(p)
+	}
+	rule(fmt.Sprintf("%s daddr != { %s } accept", match, strings.Join(parts, ", ")))
 }
 
 // emitWindowPortAccepts renders the proto/port passes for a restricted switch

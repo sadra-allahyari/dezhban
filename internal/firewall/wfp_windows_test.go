@@ -387,3 +387,32 @@ func TestNoRulesMarkerIsFoundAsALine(t *testing.T) {
 		})
 	}
 }
+
+// TestRenderBlockScriptProtectGolden pins selective protection's Windows
+// script byte for byte (ADR-0017). Windows Firewall lets Block beat Allow, so
+// the default stays Block and the protected set appears only as the GAPS in
+// the complement ranges of the protect-pass rules.
+func TestRenderBlockScriptProtectGolden(t *testing.T) {
+	const want = `$ErrorActionPreference='Stop'
+Remove-NetFirewallRule -Group dezhban -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName 'dezhban-loopback' -Group dezhban -Direction Outbound -Action Allow -RemoteAddress 127.0.0.1,::1 | Out-Null
+New-NetFirewallRule -DisplayName 'dezhban-tunnel' -Group dezhban -Direction Outbound -Action Allow -InterfaceAlias 'tun0' | Out-Null
+New-NetFirewallRule -DisplayName 'dezhban-endpoint' -Group dezhban -Direction Outbound -Action Allow -RemoteAddress 203.0.113.5 | Out-Null
+New-NetFirewallRule -DisplayName 'dezhban-protect-pass-v4' -Group dezhban -Direction Outbound -Action Allow -RemoteAddress 0.0.0.0-192.0.1.255,192.0.3.0-198.51.100.6,198.51.100.8-255.255.255.255 | Out-Null
+New-NetFirewallRule -DisplayName 'dezhban-protect-pass-v6' -Group dezhban -Direction Outbound -Action Allow -RemoteAddress ::-2001:db7:ffff:ffff:ffff:ffff:ffff:ffff,2001:db9::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff | Out-Null
+Set-NetFirewallProfile -Name Domain,Private,Public -DefaultOutboundAction Block
+`
+	if got := renderBlockScript(protectGoldenPolicy(t)); got != want {
+		t.Errorf("protect script mismatch\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+	if expectedOutboundAction(protectGoldenPolicy(t)) != "Block" {
+		t.Error("protect posture must keep the outbound default at Block")
+	}
+}
+
+func TestApplyWfpProtectRequiresDestinations(t *testing.T) {
+	// The check runs before any PowerShell call, so this is safe without admin.
+	if err := (&wfpBackend{}).Apply(Policy{Mode: ModeProtect, TunnelIfaces: []string{"tun0"}}); err == nil {
+		t.Fatal("Apply(protect, nothing protected) = nil, want error (would pass everything)")
+	}
+}

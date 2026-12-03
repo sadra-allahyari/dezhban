@@ -391,3 +391,27 @@ block drop out all`
 		t.Errorf("expected no anchor reference to be found in:\n%s", missing)
 	}
 }
+
+// TestRenderPfProtectGolden pins selective protection's pf ruleset byte for
+// byte (ADR-0017). The protected set MUST be a table: pf expands an inline
+// `to ! { a b }` into "not a" OR "not b", which matches every address.
+func TestRenderPfProtectGolden(t *testing.T) {
+	const want = `# dezhban ruleset — default-deny outbound.
+table <dezhban_protect> const { 192.0.2.0/24 198.51.100.7 2001:db8::/32 }
+pass quick on lo0 all no state
+pass out quick on { tun0 } all no state
+pass out quick to { 203.0.113.5 } no state
+pass out quick to ! <dezhban_protect> no state
+block drop out all
+`
+	if got := renderRuleset(protectGoldenPolicy(t)); got != want {
+		t.Errorf("protect ruleset mismatch\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
+func TestApplyPfProtectRequiresDestinations(t *testing.T) {
+	// The check runs before any pfctl call, so this is safe without root.
+	if err := (&pfBackend{}).Apply(Policy{Mode: ModeProtect, TunnelIfaces: []string{"utun4"}}); err == nil {
+		t.Fatal("Apply(protect, nothing protected) = nil, want error (would pass everything)")
+	}
+}
