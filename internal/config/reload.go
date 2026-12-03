@@ -58,6 +58,8 @@ func KeyValues(c *Config) map[string]string {
 		"vpn.endpointRefresh":       dur(v.EndpointRefresh),
 		"vpn.endpointGrace":         dur(v.EndpointGrace),
 		"vpn.tunnelWatch":           dur(v.TunnelWatch),
+		"vpn.protect.mode":          v.Protect.Mode,
+		"vpn.protect.destinations":  strings.Join(v.Protect.Destinations, ","),
 
 		"control.enabled":        strconv.FormatBool(c.Control.Enabled),
 		"control.socket":         c.Control.Socket,
@@ -123,6 +125,7 @@ var restartReasons = map[string]string{
 	"vpn.autoDiscoverEndpoints": "endpoint resolution is wired up at startup",
 	"vpn.tunnelInterfaces":      "the pinned tunnel set is resolved at startup",
 	"vpn.allowGeoProviders":     "the geo-provider resolver is wired into the run loop at startup",
+	"vpn.protect.mode":          "switching between the guard and selective mode changes which state machine dezhban runs",
 
 	"vpn.advanced.commandFreshness":      "the command-file poller is wired up at startup",
 	"vpn.advanced.tunnelPruneAfter":      "tunnel pruning is wired up at startup",
@@ -156,6 +159,9 @@ var liveKeys = map[string]bool{
 	"vpn.pauseMax":          true,
 	"vpn.endpointRefresh":   true,
 	"vpn.endpointGrace":     true,
+	// Adopted by applyLive while selective mode stays on (runner.LiveSettings.Protected),
+	// which re-installs the standing rules with the new list.
+	"vpn.protect.destinations": true,
 
 	"control.allowSwitchOps": true,
 	"control.allowPauseOps":  true,
@@ -243,6 +249,9 @@ func MergeLive(base, cur *Config) *Config {
 	out.VPN.PauseMax = cur.VPN.PauseMax
 	out.VPN.EndpointRefresh = cur.VPN.EndpointRefresh
 	out.VPN.EndpointGrace = cur.VPN.EndpointGrace
+	// Only the list: vpn.protect.mode needs a restart, so the running daemon
+	// keeps the mode it started with.
+	out.VPN.Protect.Destinations = cur.VPN.Protect.Destinations
 
 	out.Control.AllowSwitchOps = cur.Control.AllowSwitchOps
 	out.Control.AllowPauseOps = cur.Control.AllowPauseOps

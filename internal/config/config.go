@@ -121,6 +121,10 @@ type VPN struct {
 	// (the guard passes the union of all profiles' endpoints), so switching
 	// between known VPNs needs no reconfiguration. See Profile.
 	Profiles []Profile
+	// Protect selects selective protection (docs/adr/0017): with Mode
+	// "selective" only Destinations are forced through the tunnel and every
+	// other destination is left alone. Zero value = the guard, unchanged.
+	Protect Protect
 	// SwitchWindow is the default duration of a `dezhban switch` window — a
 	// bounded, explicitly-triggered relaxation during which a brand-new VPN's
 	// handshake to an as-yet-unknown server is allowed so its endpoint can be
@@ -179,6 +183,27 @@ type Retired struct {
 	// entry.
 	TookEffect bool
 }
+
+// Protect is the vpn.protect block (docs/adr/0017-selective-mode.md).
+type Protect struct {
+	// Mode is "off" (the default: the guard) or "selective". Switching it
+	// changes which state machine the daemon runs, so it needs a restart.
+	Mode string
+	// Destinations are the protected IPs and CIDRs: in selective mode they may
+	// leave the machine only through a tunnel. Validated by ParseProtected;
+	// live-appliable. Kept (and validated) while Mode is "off", so a list can
+	// be prepared before the mode is switched on.
+	Destinations []string
+}
+
+// Protect modes.
+const (
+	ProtectOff       = "off"
+	ProtectSelective = "selective"
+)
+
+// Selective reports whether selective protection is on.
+func (p Protect) Selective() bool { return p.Mode == ProtectSelective }
 
 // Profile is a named VPN whose server endpoint(s) dezhban keeps reachable on the
 // physical link. Endpoints use the same grammar as VPN.Endpoints (IP literal or
@@ -439,10 +464,16 @@ type fileVPN struct {
 	EndpointGrace         string        `json:"endpointGrace,omitempty"`
 	TunnelWatch           string        `json:"tunnelWatch"`
 	Profiles              []fileProfile `json:"profiles,omitempty"`
+	Protect               *fileProtect  `json:"protect,omitempty"`
 	SwitchWindow          string        `json:"switchWindow,omitempty"`
 	RedialWindow          string        `json:"redialWindow,omitempty"`
 	PauseMax              string        `json:"pauseMax,omitempty"`
 	Advanced              *fileAdvanced `json:"advanced,omitempty"`
+}
+
+type fileProtect struct {
+	Mode         string   `json:"mode,omitempty"`
+	Destinations []string `json:"destinations,omitempty"`
 }
 
 type fileProfile struct {
@@ -695,6 +726,9 @@ func apply(cfg *Config, fc fileConfig) error {
 				v.PauseMax = d
 			}
 		}
+		if fc.VPN.Protect != nil {
+			v.Protect = Protect{Mode: fc.VPN.Protect.Mode, Destinations: fc.VPN.Protect.Destinations}
+		}
 		for _, p := range fc.VPN.Profiles {
 			v.Profiles = append(v.Profiles, Profile{
 				Name:       p.Name,
@@ -890,6 +924,7 @@ func toFileConfig(c *Config) fileConfig {
 			EndpointGrace:         durString(c.VPN.EndpointGrace),
 			TunnelWatch:           c.VPN.TunnelWatch.String(),
 			Profiles:              toFileProfiles(c.VPN.Profiles),
+			Protect:               toFileProtect(c.VPN.Protect),
 			SwitchWindow:          optDurString(c.VPN.SwitchWindow),
 			RedialWindow:          optDurString(c.VPN.RedialWindow),
 			PauseMax:              optDurString(c.VPN.PauseMax),
@@ -904,6 +939,20 @@ func toFileConfig(c *Config) fileConfig {
 			AllowConfigOps: &ctlConfigOps,
 		},
 	}
+}
+
+// toFileProtect omits the block entirely when selective mode is off and no
+// destination is listed, so a config that never used it saves exactly as it
+// did before the key existed.
+func toFileProtect(p Protect) *fileProtect {
+	if !p.Selective() && len(p.Destinations) == 0 {
+		return nil
+	}
+	mode := p.Mode
+	if mode == ProtectOff {
+		mode = ""
+	}
+	return &fileProtect{Mode: mode, Destinations: p.Destinations}
 }
 
 func toFileProfiles(ps []Profile) []fileProfile {
@@ -1091,6 +1140,7 @@ func Normalize(cfg *Config) {
 	for i, ep := range cfg.VPN.Endpoints {
 		cfg.VPN.Endpoints[i] = strings.TrimSpace(ep)
 	}
+	normalizeProtect(&cfg.VPN.Protect)
 	for pi := range cfg.VPN.Profiles {
 		cfg.VPN.Profiles[pi].Name = strings.TrimSpace(cfg.VPN.Profiles[pi].Name)
 		cfg.VPN.Profiles[pi].TunnelHint = strings.TrimSpace(cfg.VPN.Profiles[pi].TunnelHint)
@@ -1354,6 +1404,9 @@ func (c *Config) Validate() error {
 			}
 		}
 		if err := validateProfiles(c.VPN.Profiles); err != nil {
+			return err
+		}
+		if err := validateProtect(c); err != nil {
 			return err
 		}
 		// Validate the advanced block first: validateSwitchWindow bounds

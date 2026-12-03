@@ -19,6 +19,7 @@ right now:
 | [**GUARD**](#guard) | tunnel + endpoint pass, everything else blocked | The healthy resting state. A drop is cut instantly. |
 | [**FULL BLOCK**](#full-block) | endpoint pass only | The VPN's exit landed in a blocked country. All user traffic is cut. |
 | [**SWITCH WINDOW**](#switch-window--connecting-a-brand-new-vpn) | all outbound, bounded by a timer | The sanctioned relaxation, from one of exactly three triggers. |
+| [**PROTECT**](#selective-mode-is-weaker-than-guard-mode) | tunnel + endpoint pass, everything except the guarded destinations | Selective mode only: the guarded destinations leave only through the tunnel; other traffic is **not** guarded. |
 
 The whole state machine, in one picture. Escalation and restore fire only on a
 *successful* country reading — an undeterminable one (lookup failed) holds
@@ -427,6 +428,51 @@ Each disables on its own, and they answer different questions:
 
 All three `"0"` is the strict zero-leak posture: nothing can relax the guard.
 
+## Selective mode is weaker than guard mode
+
+Selective mode (`vpn.protect.mode: "selective"`, see
+[config.md](../usage/config.md#selective-mode-vpnprotect)) replaces the guard
+with a narrower promise: **only the guarded destinations are guarded.** They can
+leave this machine only through the VPN tunnel. Every other destination uses
+whatever route the system picks, including your real connection when the VPN is
+down. Its healthy posture is **PROTECT**.
+
+Read that as a trade, not a feature. The guard promises that *nothing* leaks when
+the VPN drops. Selective mode promises that *the listed destinations* never do, and
+promises nothing about the rest:
+
+- Traffic to anything not on the list is not guarded at all, and a VPN drop exposes
+  your real IP to all of it.
+- DNS is not guarded. Looking up a guarded service's hostname can go out over your
+  real connection, which reveals that you are looking it up, even though the
+  connection itself cannot follow.
+- It matches IP addresses. A service that moves to an address you did not list
+  is not guarded; one sharing an address with something else guards both.
+
+It exists for people who cannot run the guard at all, because domestic services
+refuse a foreign VPN exit or the VPN is too slow to live behind. For them the choice
+is between guarding what matters and guarding nothing. If you can live behind
+the guard, use the guard.
+
+How it behaves:
+
+| Situation | Selective mode does |
+|---|---|
+| Tunnel up | PROTECT: guarded destinations go through the tunnel; everything else is free. |
+| Tunnel drops | Still PROTECT: guarded destinations are cut instantly; nothing else changes. No automatic redial window opens, because nothing the VPN needs to redial is cut. |
+| No tunnel has ever been seen | PROTECT from the first second. There is no STANDBY in selective mode: it can only cut the listed destinations, never lock you out. |
+| VPN exit in a blocked country | FULL BLOCK of the whole machine, exactly as in guard mode. |
+| `switch` / `pause` | Refused in PROTECT ("nothing to relax"): guarded destinations are never lifted. To reach one without the VPN, remove it from the list. From FULL BLOCK a window lifts the block back to PROTECT, never further. |
+| `panic`, `unblock`, `stop` | Remove every rule, as always. |
+
+The rules, on every OS: a default deny, then passes for loopback, the tunnel
+interface, the VPN server addresses, and **every destination that is not
+guarded**. The geo-provider addresses are guarded too, so an exit-country
+check can only ever measure through the tunnel; a reading taken with no tunnel up
+is ignored, since it would describe your real connection, not the VPN's exit.
+`print-rules --mode protect` shows the exact ruleset. The design record is
+[ADR-0017](../adr/0017-selective-mode.md).
+
 ## Preview any ruleset without applying it
 
 No root, no firewall changes:
@@ -435,10 +481,13 @@ No root, no firewall changes:
 dezhban print-rules --mode guard     --config <config>
 dezhban print-rules --mode fullblock --config <config>
 dezhban print-rules --mode switch    --config <config>
+dezhban print-rules --mode protect   --config <config>   # selective mode only
 ```
 
-> `guard` / `fullblock` / `switch` are the stable identifiers used by
-> `print-rules` and the state file. `--mode legacy` was removed with the fallback
+> `guard` / `fullblock` / `switch` / `protect` are the stable identifiers used by
+> `print-rules` and the state file. In selective mode `--mode guard` and
+> `--mode switch` preview the PROTECT ruleset, because that is what the daemon
+> installs for both. `--mode legacy` was removed with the fallback
 > model and now errors by name rather than silently rendering something else.
 >
 > Note these previews are static config, not the runtime posture: a config with

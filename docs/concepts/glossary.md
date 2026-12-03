@@ -76,6 +76,15 @@ tunnel can survive and recover. User-facing: "Full block", with the reason. Icon
 
 **SWITCH WINDOW** — the bounded, temporary relaxation. See below.
 
+**PROTECT** — selective mode's healthy state (`posture: "protect"`): the guarded
+destinations leave only through the tunnel, and **other traffic is not guarded**.
+User-facing: "Guarding N destinations", always followed by "Other traffic is NOT
+guarded." Never the bare "Guard active" or "Guarding": either reads as the whole
+machine being guarded, which is exactly the misreading this posture must not invite.
+With the tunnel down: "VPN down — guarded destinations cut". The `protect` spelling
+is an identifier (posture, `vpn.protect.*`, `dezhban protect`), never copy. See
+[modes.md](modes.md#selective-mode-is-weaker-than-guard-mode).
+
 ## Windows
 
 **Switch window** — the bounded period during which the guard is relaxed so a VPN
@@ -132,6 +141,15 @@ drop stays cut." Contrast with Pause, which is its opposite in both directions:
 pause means "let me use my real IP", hold the line means "keep me cut".
 
 ## Network concepts
+
+**Selective mode** — the optional mode (`vpn.protect.mode: "selective"`) in which only
+the guarded destinations are guarded. Weaker than the guard by design; see
+[ADR-0017](../adr/0017-selective-mode.md). User-facing: "selective mode".
+
+**Guarded destination** — an IP address or CIDR range in
+`vpn.protect.destinations`. In selective mode it can leave the machine only through
+the tunnel. User-facing: "guarded destination". Not "allowlist", not "blocked
+site": it is reachable, only never without the VPN.
 
 **Tunnel interface** — the virtual network interface the VPN creates (`utun4`, `tun0`).
 User-facing: "your VPN tunnel" — keep the word *tunnel*, drop the word *interface*. Never

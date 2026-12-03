@@ -75,6 +75,9 @@ func (b *pfBackend) Apply(p Policy) error {
 	if p.Mode == ModeGuard && len(p.TunnelIfaces) == 0 && len(p.TunnelGroups) == 0 {
 		return fmt.Errorf("guard mode requires at least one tunnel interface or group")
 	}
+	if err := checkProtect(p); err != nil {
+		return err
+	}
 	ruleset := renderRuleset(p)
 	// Validate the generated ruleset (-n parses without loading) BEFORE touching
 	// any system state, so a malformed allowlist can't half-apply and leave a
@@ -296,6 +299,17 @@ func (b *pfBackend) Cleanup() error {
 func renderRuleset(p Policy) string {
 	var b strings.Builder
 	b.WriteString("# dezhban ruleset — default-deny outbound.\n")
+	if p.Mode == ModeProtect && len(p.ProtectPrefixes) > 0 {
+		// A table, never an inline list: pf expands `to ! { a b }` into one
+		// rule per element ("not a", "not b"), which together match EVERY
+		// address. Negating a table is a single test. Tables must precede
+		// rules; the anchor flush in Unblock/Cleanup (-F all) removes it.
+		parts := make([]string, len(p.ProtectPrefixes))
+		for i, pp := range p.ProtectPrefixes {
+			parts[i] = prefixString(pp)
+		}
+		fmt.Fprintf(&b, "table <%s> const { %s }\n", protectTable, strings.Join(parts, " "))
+	}
 	// Every pass is `no state`. We filter OUTBOUND only, so return traffic is
 	// never touched and per-flow state buys nothing. Critically, pf's default
 	// (`keep state flags S/SA`) admits only TCP flows that START after the rules
@@ -349,6 +363,16 @@ func renderRuleset(p Policy) string {
 		if p.AllowLocalNetwork {
 			b.WriteString(localNetworkRule())
 		}
+	case ModeProtect:
+		// Selective protection (ADR-0017): tunnel and endpoints as in GUARD,
+		// then every destination outside the protected table on any interface.
+		if len(p.TunnelIfaces) > 0 {
+			fmt.Fprintf(&b, "pass out quick on { %s } all no state\n", strings.Join(p.TunnelIfaces, " "))
+		}
+		if len(p.VPNEndpoints) > 0 {
+			fmt.Fprintf(&b, "pass out quick to { %s } no state\n", joinAddrs(p.VPNEndpoints))
+		}
+		fmt.Fprintf(&b, "pass out quick to ! <%s> no state\n", protectTable)
 	default: // ModeFullBlock
 		// No tunnel-iface pass, so no user traffic leaks to a forbidden exit — but
 		// keep the endpoint pass so the encrypted handshake reaches the server
@@ -375,6 +399,9 @@ func renderRuleset(p Policy) string {
 	b.WriteString("block drop out all\n")
 	return b.String()
 }
+
+// protectTable is the anchor-scoped pf table holding the protected set.
+const protectTable = "dezhban_protect"
 
 // ifaceGroups renders a space-separated pf interface-group list, or "" if empty.
 func ifaceGroups(groups []string) string {

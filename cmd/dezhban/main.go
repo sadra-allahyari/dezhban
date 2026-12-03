@@ -84,6 +84,7 @@ Commands:
   resume      End an open pause early
   hold        Keep the next VPN drop cut: no automatic redial window
   vpn         Manage VPN profiles and learned endpoints (list/add/remove/import/…)
+  protect     Selective mode's guarded destinations (list/add/remove)
   setup       Interactive wizard to create or update the config
   config      Inspect or change the config without hand-editing JSON
   token       Enroll/remove the control token that authorises password-free config changes
@@ -162,6 +163,8 @@ func run(args []string) int {
 		return cmdHold(rest)
 	case "vpn":
 		return cmdVPN(rest)
+	case "protect":
+		return cmdProtect(rest)
 	case "setup":
 		return cmdSetup(rest)
 	case "config":
@@ -771,6 +774,7 @@ func assembleOptions(cfg *config.Config, cfgPath string, log *slog.Logger, ov ru
 		AutoDetect:        cfg.VPN.AutoDetect,
 		AllowPhysicalDNS:  cfg.VPN.AllowPhysicalDNS,
 		AllowLocalNetwork: cfg.VPN.AllowLocalNetwork,
+		Protected:         protectedPrefixes(cfg),
 		ResolveEndpoints:  func(ctx context.Context) netdetect.EndpointSet { return epSrc.Resolve(ctx) },
 		ResolveProviders:  resolveProviders,
 		LookupIPv6:        realMon.OnceIPv6,
@@ -864,7 +868,23 @@ func liveSettingsFrom(cfg *config.Config) runner.LiveSettings {
 		AllowSwitchOps:          cfg.Control.AllowSwitchOps,
 		AllowPauseOps:           cfg.Control.AllowPauseOps,
 		AllowConfigOps:          cfg.Control.AllowConfigOps,
+		Protected:               protectedPrefixes(cfg),
 	}
+}
+
+// protectedPrefixes is selective mode's guarded set for the runner, or nil
+// when selective mode is off. The config has already been validated, so an
+// error here means it was not; returning nil then keeps a guard-mode daemon a
+// guard-mode daemon, and a selective one refuses to start (see runVPN).
+func protectedPrefixes(cfg *config.Config) []netip.Prefix {
+	if !cfg.VPN.Protect.Selective() {
+		return nil
+	}
+	ps, err := config.ParseProtected(cfg.VPN.Protect.Destinations)
+	if err != nil {
+		return nil
+	}
+	return ps
 }
 
 // buildWatcher constructs the tunnel watcher, or returns nil when there is
@@ -1008,6 +1028,7 @@ func blockPlan(cfg *config.Config, log *slog.Logger, guard bool) (blockDecision,
 		AllowLocalNetwork: cfg.VPN.AllowLocalNetwork,
 		WindowProtos:      cfg.VPN.Advanced.WindowProtocols,
 		WindowPorts:       cfg.VPN.Advanced.WindowPorts,
+		Protected:         protectedPrefixes(cfg),
 	}
 	pol := in.FullBlock()
 	if guard {
@@ -1714,6 +1735,12 @@ func cmdValidate(args []string) int {
 	fmt.Printf("  poll interval:     %s\n", cfg.PollInterval)
 	fmt.Printf("  vpn tunnels:       %s\n", strings.Join(cfg.VPN.TunnelInterfaces, ", "))
 	fmt.Printf("  vpn endpoints:     %s\n", strings.Join(cfg.VPN.Endpoints, ", "))
+	switch p := cfg.VPN.Protect; {
+	case p.Selective():
+		fmt.Printf("  selective mode:    ON — %d guarded destination(s); other traffic is NOT guarded\n", len(p.Destinations))
+	case len(p.Destinations) > 0:
+		fmt.Printf("  selective mode:    off (%d destination(s) listed, not in use)\n", len(p.Destinations))
+	}
 	// Inert keys — retired, renamed, or simply unrecognised — are not an error;
 	// the config is valid and will run. But `validate` is exactly where someone
 	// checks whether their file says what they think it says, so a key that does
@@ -1866,6 +1893,9 @@ func policyForMode(cfg *config.Config, log *slog.Logger, mode string) (firewall.
 			AllowLocalNetwork: cfg.VPN.AllowLocalNetwork,
 			WindowProtos:      cfg.VPN.Advanced.WindowProtocols,
 			WindowPorts:       cfg.VPN.Advanced.WindowPorts,
+			// In selective mode "guard" and "switch" render as the protect
+			// posture, exactly as the daemon installs them (ADR-0017).
+			Protected: protectedPrefixes(cfg),
 		}
 	}
 	switch mode {
@@ -1875,10 +1905,15 @@ func policyForMode(cfg *config.Config, log *slog.Logger, mode string) (firewall.
 		return vpnInput().FullBlock(), nil
 	case "switch":
 		return vpnInput().SwitchWindow(), nil
+	case "protect":
+		if !cfg.VPN.Protect.Selective() {
+			return firewall.Policy{}, fmt.Errorf("mode %q renders selective mode, which is off in this config (vpn.protect.mode); see docs/usage/config.md#selective-mode-vpnprotect", mode)
+		}
+		return vpnInput().Protect(), nil
 	case "legacy":
 		return firewall.Policy{}, fmt.Errorf("mode %q was removed: dezhban has a single guard state machine now (see docs/adr/0001-single-guard-mode.md)", mode)
 	default:
-		return firewall.Policy{}, fmt.Errorf("unknown mode %q (valid: guard, fullblock, switch)", mode)
+		return firewall.Policy{}, fmt.Errorf("unknown mode %q (valid: guard, fullblock, switch, protect)", mode)
 	}
 }
 
@@ -1889,7 +1924,7 @@ func policyForMode(cfg *config.Config, log *slog.Logger, mode string) (firewall.
 func cmdPrintRules(args []string) int {
 	fs := flag.NewFlagSet("print-rules", flag.ExitOnError)
 	cfgPath := fs.String("config", "", "path to config file (JSON)")
-	mode := fs.String("mode", "guard", "policy to render: guard, fullblock, or switch")
+	mode := fs.String("mode", "guard", "policy to render: guard, fullblock, switch, or protect")
 	appliedOnly := fs.Bool("applied", false, "print the ruleset dezhban last applied, instead of rendering one")
 	installed := fs.Bool("installed", false, "read dezhban's rules back out of the kernel (needs root)")
 	asJSON := fs.Bool("json", false, "machine-readable output (with --applied or --installed)")

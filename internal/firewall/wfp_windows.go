@@ -91,6 +91,9 @@ func (b *wfpBackend) Apply(p Policy) error {
 	if p.Mode == ModeGuard && len(p.TunnelIfaces) == 0 && len(p.TunnelGroups) == 0 {
 		return fmt.Errorf("guard mode requires at least one tunnel interface")
 	}
+	if err := checkProtect(p); err != nil {
+		return err
+	}
 
 	// First block only: snapshot prior outbound defaults so Unblock can restore.
 	if !fileExists(statePath()) {
@@ -407,6 +410,20 @@ func renderBlockScript(p Policy) string {
 		}
 		emitAllowPhysicalDNSRules(rule, p)
 		emitLocalNetworkRules(rule, p)
+	case ModeProtect:
+		// Selective protection (ADR-0017). Windows Firewall lets Block beat
+		// Allow, so "block the protected set except on the tunnel" cannot be
+		// written; instead the default stays Block and the Allow below lists
+		// the COMPLEMENT of the protected set as address ranges.
+		if len(p.TunnelIfaces) > 0 {
+			rule("tunnel", "-InterfaceAlias "+psStringList(p.TunnelIfaces))
+		}
+		if len(p.VPNEndpoints) > 0 {
+			rule("endpoint", "-RemoteAddress "+psAddrList(p.VPNEndpoints))
+		}
+		v4, v6 := splitPrefixFamilies(p.ProtectPrefixes)
+		emitProtectComplementRule(rule, "v4", complementRanges(v4, false))
+		emitProtectComplementRule(rule, "v6", complementRanges(v6, true))
 	default: // ModeFullBlock
 		// No tunnel-iface allow, so no user traffic leaks to a forbidden exit —
 		// but keep the endpoint allow so the encrypted handshake reaches the
@@ -440,6 +457,20 @@ func expectedOutboundAction(p Policy) string {
 		return "Allow"
 	}
 	return "Block"
+}
+
+// emitProtectComplementRule renders the Allow for one family's complement of
+// the protected set. Nothing is emitted when the protected set covers the whole
+// family (validation forbids that, so it is unreachable in practice).
+func emitProtectComplementRule(rule func(name, args string), family string, rs []addrRange) {
+	if len(rs) == 0 {
+		return
+	}
+	parts := make([]string, len(rs))
+	for i, r := range rs {
+		parts[i] = r.String()
+	}
+	rule("protect-pass-"+family, "-RemoteAddress "+strings.Join(parts, ","))
 }
 
 // emitWindowPortRules renders the proto/port allows for a restricted switch

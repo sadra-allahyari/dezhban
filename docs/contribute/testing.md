@@ -1578,6 +1578,41 @@ traffic, so the check that matters is the one CI cannot run: with egress gone.
 - [ ] **About** shows a version matching `dezhban version` and paths matching
       `dezhban config path`.
 
+## Selective mode
+
+Selective mode ([ADR-0017](../adr/0017-selective-mode.md)). The Linux
+real-kernel half is automated, in an unprivileged network namespace that never
+touches the host firewall:
+
+```sh
+go test -tags netns -run TestNetnsSelective -v ./internal/runner
+```
+
+It covers: guarded IPv4/IPv6 cut off-tunnel and passed through the tunnel,
+unguarded and endpoint traffic untouched, a hand `nft flush ruleset` repaired
+by verification, and `panic` leaving everything open. What it cannot cover, on
+a real host:
+
+- [ ] **Linux, a real VPN.** Selective mode on, VPN connected: a guarded address
+      loads; `sudo dezhban print-rules --installed` shows the `daddr !=` rules.
+      Disconnect the VPN: the guarded address times out at once, everything
+      else keeps loading, `dezhban status` says "VPN down — guarded destinations
+      cut". Reconnect: it loads again with no command.
+- [ ] **macOS (pf).** Same three steps. `sudo pfctl -a dezhban -sr` shows
+      `pass out quick to ! <dezhban_protect>`, and `sudo pfctl -a dezhban -t
+      dezhban_protect -T show` lists the guarded set. After `sudo dezhban
+      panic`, `pfctl -a dezhban -sr` is empty and the table is gone.
+- [ ] **Windows.** Same three steps. `Get-NetFirewallRule -Group dezhban` shows
+      the `dezhban-protect-pass-v4`/`-v6` Allow rules, and the outbound default
+      is Block on every profile. A guarded address is unreachable with the VPN
+      down; an unguarded one loads.
+- [ ] **No FULL BLOCK from the real connection.** On a connection in a blocked
+      country, VPN down, selective mode on: wait several poll intervals. dezhban
+      must stay in PROTECT, never FULL BLOCK.
+- [ ] **`switch` and `pause` refuse in PROTECT** with "selective mode — nothing to
+      relax" over the control socket; through the command file
+      (`--no-daemon`), `dezhban logs` shows the same refusal and nothing opens.
+
 ## Known gaps
 
 These are deliberate, not oversights:

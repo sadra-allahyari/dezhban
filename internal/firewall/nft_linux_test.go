@@ -369,3 +369,49 @@ func TestRenderNftTunnelScopedProviders(t *testing.T) {
 		t.Errorf("with no tunnel the provider pass must be omitted, not emitted unscoped:\n%s", noTun)
 	}
 }
+
+// TestRenderNftProtectGolden pins selective protection's nft ruleset byte for
+// byte (ADR-0017). Every line is load-bearing: the default drop, the tunnel
+// and endpoint passes BEFORE the complement, and the protected set inline
+// (never a named set, which could be flushed on its own).
+func TestRenderNftProtectGolden(t *testing.T) {
+	const want = `# dezhban ruleset — default-deny outbound (nftables).
+add table inet dezhban
+delete table inet dezhban
+add table inet dezhban
+add chain inet dezhban output { type filter hook output priority 0; policy drop; }
+add rule inet dezhban output oifname "lo" accept
+add rule inet dezhban output oifname { "tun0" } accept
+add rule inet dezhban output ip daddr { 203.0.113.5 } accept
+add rule inet dezhban output ip daddr != { 192.0.2.0/24, 198.51.100.7 } accept
+add rule inet dezhban output ip6 daddr != { 2001:db8::/32 } accept
+`
+	if got := renderNftRuleset(protectGoldenPolicy(t)); got != want {
+		t.Errorf("protect ruleset mismatch\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
+// TestRenderNftProtectOneFamilyOnly: a family with nothing protected passes
+// whole, and no tunnel at all is valid (the protected set is then unreachable).
+func TestRenderNftProtectOneFamilyOnly(t *testing.T) {
+	rs := renderNftRuleset(PolicyInput{Protected: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}}.Protect())
+	for _, w := range []string{
+		"ip daddr != { 192.0.2.0/24 } accept",
+		"meta nfproto ipv6 accept",
+	} {
+		if !strings.Contains(rs, w) {
+			t.Errorf("missing %q\n%s", w, rs)
+		}
+	}
+	if strings.Contains(rs, "oifname {") {
+		t.Errorf("no tunnel given, but a tunnel pass was rendered:\n%s", rs)
+	}
+	assertDefaultDrop(t, rs)
+}
+
+func TestApplyNftProtectRequiresDestinations(t *testing.T) {
+	// The check runs before any nft call, so this is safe without root.
+	if err := (&nftBackend{}).Apply(Policy{Mode: ModeProtect, TunnelIfaces: []string{"tun0"}}); err == nil {
+		t.Fatal("Apply(protect, nothing protected) = nil, want error (would pass everything)")
+	}
+}

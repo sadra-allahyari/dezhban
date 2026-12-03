@@ -15,6 +15,7 @@ var definitionSections = map[string]bool{
 	"`control` block":                    true,
 	"`vpn` block":                        true,
 	"Advanced tunables (`vpn.advanced`)": true,
+	"Selective mode (`vpn.protect`)":     true,
 }
 
 // A *lone* code span in the first cell, exactly as help.rowKey requires — nothing

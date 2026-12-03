@@ -26,13 +26,22 @@ type Tunnel struct {
 	Detail string `json:"detail,omitempty"`
 }
 
+// PostureProtect is selective mode's healthy posture (docs/adr/0017): the
+// protected destinations leave only through the tunnel, and other traffic is
+// NOT guarded. A stable identifier, like the other posture strings.
+const PostureProtect = "protect"
+
 // Snapshot is the daemon's current posture at a point in time. It is the on-disk
 // contract consumed by the menubar app and `status --json`; the JSON keys are
 // lowerCamelCase and stable. Time marshals as RFC3339 (Go's default), which the
 // Swift client decodes with an ISO-8601 strategy.
 type Snapshot struct {
 	Time    time.Time `json:"time"`
-	Posture string    `json:"posture"` // "guard" | "full-block" | "switch-window" | "standby" | "stopped"
+	Posture string    `json:"posture"` // "guard" | "protect" | "full-block" | "switch-window" | "standby" | "stopped"
+	// Protected is how many destinations selective mode (docs/adr/0017)
+	// protects, after normalisation. Omitted in guard mode. A posture of
+	// "protect" means OTHER traffic is not guarded; surfaces must say so.
+	Protected int `json:"protected,omitempty"`
 	// Version is the build version of the daemon process that wrote this
 	// snapshot ("v0.5.0", or a dev-build string). It answers a question no
 	// other surface can: WHICH version is actually running. The binary on

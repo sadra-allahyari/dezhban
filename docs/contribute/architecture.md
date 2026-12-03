@@ -50,7 +50,8 @@ something to describe — absent in STANDBY, before any tunnel is known.
 ```json
 {
   "time": "2026-07-01T12:00:00Z",
-  "posture": "guard",                   // guard | full-block | switch-window | standby | stopped
+  "posture": "guard",                   // guard | protect | full-block | switch-window | standby | stopped
+  "protected": 3,                       // selective mode only (docs/adr/0017): how many destinations are guarded; omitted in guard mode
   "version": "v0.5.0",                  // build version of the daemon process that wrote this
   "blocked": false,                     // egress currently cut
   "ip": "203.0.113.45",

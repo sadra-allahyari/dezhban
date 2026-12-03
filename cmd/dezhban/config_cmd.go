@@ -322,6 +322,16 @@ var configFields = map[string]configField{
 		get: func(c *config.Config) string { return c.VPN.TunnelWatch.String() },
 		set: func(c *config.Config, v string) error { return setDuration(&c.VPN.TunnelWatch, v) },
 	},
+	"vpn.protect.mode": {
+		get: func(c *config.Config) string { return c.VPN.Protect.Mode },
+		// config.Normalize (run on save) lower-cases; Validate rejects unknown modes.
+		set: func(c *config.Config, v string) error { c.VPN.Protect.Mode = strings.TrimSpace(v); return nil },
+	},
+	"vpn.protect.destinations": {
+		get: func(c *config.Config) string { return strings.Join(c.VPN.Protect.Destinations, ",") },
+		// config.Normalize canonicalises and de-duplicates; Validate applies the rules.
+		set: func(c *config.Config, v string) error { c.VPN.Protect.Destinations = splitList(v); return nil },
+	},
 	"control.enabled": {
 		get: func(c *config.Config) string { return strconv.FormatBool(c.Control.Enabled) },
 		set: func(c *config.Config, v string) error { return setBool(&c.Control.Enabled, v) },

@@ -38,6 +38,16 @@ const (
 	// endpoints + DNS + the given proto/port set. The daemon reverts to the prior
 	// posture when the window closes.
 	ModeSwitchWindow
+	// ModeProtect is selective protection (docs/adr/0017): the protected
+	// destinations (ProtectPrefixes) may leave only through the tunnel
+	// interface(s); every other destination passes on any interface. Rendered as
+	// a default deny plus passes for loopback, the tunnel, the VPN endpoints and
+	// the COMPLEMENT of the protected set, so the shape matches ModeGuard on all
+	// three OSes. Unlike ModeGuard it is valid with no tunnel interface (the
+	// protected set is then simply unreachable), and it never uses TunnelGroups:
+	// with the physical link open, a pass on a tunnel class could carry protected
+	// traffic through a tunnel that is not the VPN.
+	ModeProtect
 )
 
 // String returns the stable mode identifier used in logs; it matches the
@@ -52,6 +62,8 @@ func (m Mode) String() string {
 		return "guard"
 	case ModeSwitchWindow:
 		return "switch"
+	case ModeProtect:
+		return "protect"
 	default:
 		return "unknown"
 	}
@@ -117,6 +129,11 @@ type Policy struct {
 	// outbound. Empty (the default) = pass all outbound for the window.
 	WindowProtos []string
 	WindowPorts  []int
+	// ProtectPrefixes are the protected destinations of ModeProtect, canonical
+	// (see CanonPrefixes). Ignored by every other mode. A ModeProtect policy
+	// with none is refused at the seam: its complement pass would pass
+	// everything while the posture claimed to protect something.
+	ProtectPrefixes []netip.Prefix
 }
 
 // FirewallBackend is the per-OS firewall driver. Implementations must be
