@@ -19,6 +19,7 @@ docs/
 | [install.md](usage/install.md) | Every install path (curl/PowerShell, `.pkg`, `.deb`/`.rpm`, bare binaries), why there's no Apple-signed installer, how to verify a download. |
 | [config.md](usage/config.md) | Full JSON config field reference, the `vpn` block, validation rules, sample configs. |
 | [cli.md](usage/cli.md) | Every CLI command and flag, safe read-only inspection, running as a service, the macOS app. |
+| [clients.md](usage/clients.md) | Which VPN clients' tunnels are recognised on which OS (and how sure we are), why proxy-only mode is unsupported, how to report a client. |
 | [troubleshooting.md](usage/troubleshooting.md) | Lockout recovery and the VPN-guard failure runbook. |
 | [upgrade.md](usage/upgrade.md) | `dezhban upgrade`: the two-phase apply/activate split, the activation gate, rollback. |
 

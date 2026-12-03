@@ -137,6 +137,15 @@ pause means "let me use my real IP", hold the line means "keep me cut".
 User-facing: "your VPN tunnel" — keep the word *tunnel*, drop the word *interface*. Never
 make a user type an interface name to get started; offer Detect.
 
+**TUN mode** — a client running with a tunnel interface, as opposed to proxy-only mode.
+The client-side name varies: Hiddify calls it "VPN" mode, v2rayN "Enable Tun". dezhban
+needs it; see [clients.md](../usage/clients.md).
+
+**Proxy-only mode** — a client (typically sing-box or Xray based) running as a local
+SOCKS/HTTP proxy with **no** tunnel interface. Unsupported: there is no tunnel for the
+guard to pass traffic through, and only applications that honour the proxy use the VPN.
+User-facing: "proxy mode (not supported — use TUN mode)".
+
 **Physical interface** — the real network link (`en0`, Wi-Fi, Ethernet). User-facing:
 "your normal connection" or "your real connection".
 

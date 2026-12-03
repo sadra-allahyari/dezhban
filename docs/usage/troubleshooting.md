@@ -88,6 +88,23 @@ not an enforcement one — add Dezhban.app under System Settings → General →
 Login Items. `dezhban status` from a terminal confirms the guard is enforcing
 without it.
 
+## My VPN is connected but dezhban doesn't see a tunnel
+
+`dezhban detect-vpn` prints "No VPN tunnel interfaces detected" while the VPN
+client says it is connected, and dezhban stays in STANDBY.
+
+1. **Is the client in TUN mode?** sing-box and Xray based clients (Hiddify, v2rayN)
+   can run as a plain local proxy with no tunnel interface. dezhban cannot guard
+   that mode at all. Switch the client to TUN mode.
+2. **Does the tunnel have an unrecognised name?** List all interfaces (Linux
+   `ip -br addr`, macOS `ifconfig`, Windows `Get-NetAdapter`) and look for the one
+   that appeared when you connected. WireGuard tunnels named after their config
+   (`home`, `office`) are the common case. Pin it in `vpn.tunnelInterfaces`; on
+   Windows use the adapter's `Name`, not its description.
+
+[clients.md](clients.md) lists the names each client uses and how autodetect
+matches them.
+
 ## VPN guard: tunnel dies, DNS fails ("no such host"), country lookups time out
 
 Symptom (from the daemon log):
