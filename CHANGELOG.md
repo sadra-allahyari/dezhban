@@ -17,6 +17,20 @@ before that point are in
 
 ## [Unreleased]
 
+### Added
+
+- **Autodetect recognises the TUN devices of v2rayN and Xray.** Interfaces whose
+  names start with `singbox` (v2rayN's TUN mode creates `singbox_tun`) or `xray`
+  (Xray's TUN inbound, `xray0`) are now treated as VPN tunnels, under the same
+  "up and has a routable address" check as every other tunnel. Before, these
+  clients were only guarded if you listed the interface in `vpn.tunnelInterfaces`
+  by hand. Diagnostic bundles redact these names, as they already did for any
+  non-generic interface name.
+- **[docs/usage/clients.md](docs/usage/clients.md)**: which VPN clients' tunnels
+  are recognised on which OS, how sure we are about each (most cells are not yet
+  verified on a real machine), the known gaps (WireGuard tunnels named after their
+  config file, e.g. `home`), and why proxy-only mode cannot be guarded.
+
 ### Changed
 
 - **This is now a fork of dezhban**, maintained separately from upstream. It keeps

@@ -29,11 +29,15 @@ import (
 
 // tunnelPrefixes are case-insensitive interface-name prefixes that mark a VPN
 // tunnel across platforms: macOS/iOS utun, generic tun/tap, WireGuard wg,
-// IPsec, and common commercial-VPN driver names. "ppp" is deliberately absent:
+// IPsec, common commercial-VPN driver names, and the TUN devices of proxy-core
+// clients: "singbox" (v2rayN's sing-box TUN, "singbox_tun") and "xray" (Xray's
+// own TUN inbound, default "xray0"). Which client creates which name, and how
+// sure we are, is in docs/usage/clients.md. "ppp" is deliberately absent:
 // ppp0 is routinely the physical DSL/cellular WAN, not a VPN, and classifying it
 // as a tunnel would keep the uplink open in guard mode (a leak).
 var tunnelPrefixes = []string{
 	"utun", "tun", "tap", "wg", "ipsec", "nordlynx", "proton", "gpd",
+	"singbox", "xray",
 }
 
 // tunnelKeywords are substrings found in the friendly interface aliases Windows

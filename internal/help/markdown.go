@@ -98,7 +98,10 @@ var linkSchemes = map[string]bool{"http": true, "https": true, "mailto": true}
 // later, and a tag that has since been deleted or rewritten reads as a broken
 // project. The bundled pages themselves are always version-matched, which is
 // what the offline guarantee is actually about.
-const repoBase = "https://github.com/behnam-rk/dezhban/blob/main/"
+//
+// This fork's repository, not upstream's: docs that exist only here (e.g.
+// usage/clients.md) would be dead links upstream.
+const repoBase = "https://github.com/sadra-allahyari/dezhban/blob/main/"
 
 // Render converts one markdown document to HTML.
 //
