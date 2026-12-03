@@ -53,6 +53,14 @@ func TestCanActivate(t *testing.T) {
 		{"guard with an empty tunnel set refuses", state.Snapshot{
 			Time: time.Now(), Posture: "guard", PollIntervalSeconds: 30,
 		}, false},
+		// Selective mode (ADR-0017) follows the guard's rule.
+		{"selective with a tunnel up is allowed", state.Snapshot{
+			Time: time.Now(), Posture: "protect", Protected: 3, Tunnels: up(), PollIntervalSeconds: 30,
+		}, true},
+		{"selective with no tunnel up refuses", state.Snapshot{
+			Time: time.Now(), Posture: "protect", Protected: 3, PollIntervalSeconds: 30,
+			Tunnels: []state.Tunnel{{Name: "tun0", Up: false}},
+		}, false},
 		{"guard with one of several tunnels up is allowed", state.Snapshot{
 			Time: time.Now(), Posture: "guard", PollIntervalSeconds: 30,
 			Tunnels: []state.Tunnel{{Name: "utun4", Up: false}, {Name: "utun6", Up: true}},

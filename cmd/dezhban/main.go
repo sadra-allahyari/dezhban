@@ -84,6 +84,7 @@ Commands:
   resume      End an open pause early
   hold        Keep the next VPN drop cut: no automatic redial window
   vpn         Manage VPN profiles and learned endpoints (list/add/remove/import/…)
+  protect     Selective mode's protected destinations (list/add/remove)
   setup       Interactive wizard to create or update the config
   config      Inspect or change the config without hand-editing JSON
   token       Enroll/remove the control token that authorises password-free config changes
@@ -162,6 +163,8 @@ func run(args []string) int {
 		return cmdHold(rest)
 	case "vpn":
 		return cmdVPN(rest)
+	case "protect":
+		return cmdProtect(rest)
 	case "setup":
 		return cmdSetup(rest)
 	case "config":

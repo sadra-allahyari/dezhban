@@ -1,6 +1,7 @@
 package render
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -556,5 +557,34 @@ func TestIsStale(t *testing.T) {
 	dead := state.Snapshot{Time: now.Add(-time.Hour), PollIntervalSeconds: 15}
 	if !IsStale(dead, now) {
 		t.Error("a snapshot an hour old (crashed/SIGKILLed daemon) should read as stale")
+	}
+}
+
+// Selective mode (docs/adr/0017): every sentence must say other traffic is NOT
+// guarded, because the risk of this posture is a user reading "protecting" as
+// "the kill switch is on".
+func TestProtectDisplay(t *testing.T) {
+	upTun := []state.Tunnel{{Name: "tun0", Up: true}}
+	downTun := []state.Tunnel{{Name: "tun0", Up: false}}
+	cases := []struct {
+		name         string
+		snap         state.Snapshot
+		wantKey      string
+		wantHeadline string
+	}{
+		{"tunnel up", state.Snapshot{Posture: "protect", Protected: 3, Tunnels: upTun}, KeyOn, "Protecting 3 destinations"},
+		{"one destination", state.Snapshot{Posture: "protect", Protected: 1, Tunnels: upTun}, KeyOn, "Protecting 1 destination"},
+		{"tunnel down", state.Snapshot{Posture: "protect", Protected: 3, Tunnels: downTun}, KeyWarning, "VPN down — protected destinations cut"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := Text(c.snap)
+			if d.Key != c.wantKey || d.Headline != c.wantHeadline {
+				t.Errorf("Text() = {%q, %q}, want {%q, %q}", d.Key, d.Headline, c.wantKey, c.wantHeadline)
+			}
+			if !strings.Contains(d.Detail, "NOT guarded") {
+				t.Errorf("detail must say other traffic is NOT guarded: %q", d.Detail)
+			}
+		})
 	}
 }

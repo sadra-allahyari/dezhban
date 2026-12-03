@@ -31,6 +31,9 @@ const (
 	PostureSwitchWindow = "switch-window"
 	PostureStandby      = "standby"
 	PostureStopped      = "stopped"
+	// PostureProtect is selective mode's healthy posture (docs/adr/0017). Same
+	// string as state.PostureProtect, which the runner publishes.
+	PostureProtect = state.PostureProtect
 )
 
 // Display keys, the stable machine-readable classification alongside the
@@ -185,6 +188,8 @@ func postureDisplay(s state.Snapshot) Display {
 		return windowDisplay(s)
 	case PostureGuard:
 		return guardDisplay(s)
+	case PostureProtect:
+		return protectDisplay(s)
 	default:
 		return Display{
 			Key:      KeyWarning,
@@ -217,6 +222,40 @@ func guardDisplay(s state.Snapshot) Display {
 		Key:      KeyOn,
 		Headline: "Guarding",
 		Detail:   "Traffic leaves only through your VPN tunnel.",
+	}
+}
+
+// protectDisplay renders selective mode. Every sentence says that other traffic
+// is NOT guarded: the posture's whole risk is a user who reads "protecting" as
+// "the kill switch is on".
+func protectDisplay(s state.Snapshot) Display {
+	// "3 destinations" in the headline, "3 protected destinations" in a
+	// sentence that would otherwise lose the word.
+	n, what := "your destinations", "your protected destinations"
+	switch s.Protected {
+	case 0:
+	case 1:
+		n, what = "1 destination", "1 protected destination"
+	default:
+		n = fmt.Sprintf("%d destinations", s.Protected)
+		what = fmt.Sprintf("%d protected destinations", s.Protected)
+	}
+	if GuardHoldsDownedTunnel(s) {
+		detail := "No VPN tunnel is up, so " + what + " cannot be reached until it reconnects. " +
+			"Other traffic is NOT guarded and is using your normal connection."
+		if at := dropTime(s); at != "" {
+			detail = "Your VPN dropped at " + at + ". " + detail
+		}
+		return Display{
+			Key:      KeyWarning,
+			Headline: "VPN down — protected destinations cut",
+			Detail:   detail,
+		}
+	}
+	return Display{
+		Key:      KeyOn,
+		Headline: "Protecting " + n,
+		Detail:   "They leave only through your VPN tunnel. Other traffic is NOT guarded.",
 	}
 }
 
@@ -538,6 +577,8 @@ func pendingAction(to string) string {
 		return "Escalating to full block"
 	case PostureGuard:
 		return "Restoring the guard"
+	case PostureProtect:
+		return "Restoring selective protection"
 	default:
 		return "Changing posture to " + to
 	}
