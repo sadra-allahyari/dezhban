@@ -198,12 +198,23 @@ func (in PolicyInput) SwitchWindow() Policy {
 // AllowPhysicalDNS and AllowLocalNetwork are not carried either: the
 // complement pass already covers every destination they would open, unless the
 // user protected it, in which case protecting it is what they asked for.
+//
+// The geo-provider addresses join the protected set. Selective mode leaves the
+// physical link open, so without this an exit-country lookup with the tunnel
+// down (or behind a split-tunnel VPN) would succeed over the real connection
+// and report the user's own country, which FULL BLOCK would then act on.
+// Protecting them is the selective-mode form of ADR-0006: a lookup can only
+// ever measure through the tunnel.
 func (in PolicyInput) Protect() Policy {
+	protected := append([]netip.Prefix(nil), in.Protected...)
+	for _, a := range canonAddrs(in.ProviderAddrs) {
+		protected = append(protected, netip.PrefixFrom(a, a.BitLen()))
+	}
 	return Policy{
 		Mode:            ModeProtect,
 		TunnelIfaces:    in.Tunnels,
 		VPNEndpoints:    canonAddrs(in.Endpoints),
-		ProtectPrefixes: CanonPrefixes(in.Protected),
+		ProtectPrefixes: CanonPrefixes(protected),
 	}
 }
 

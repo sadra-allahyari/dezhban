@@ -81,6 +81,8 @@ func (b *fakeBackend) Apply(p firewall.Policy) error {
 		b.calls = append(b.calls, "apply-guard")
 	case firewall.ModeSwitchWindow:
 		b.calls = append(b.calls, "apply-switch")
+	case firewall.ModeProtect:
+		b.calls = append(b.calls, "apply-protect")
 	default:
 		b.calls = append(b.calls, "apply-fullblock")
 	}

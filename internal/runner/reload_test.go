@@ -164,6 +164,7 @@ func TestLiveCapturesEveryLiveSetting(t *testing.T) {
 		AllowSwitchOps:          true,
 		AllowPauseOps:           true,
 		AllowConfigOps:          true,
+		Protected:               []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
 	}
 
 	got := reflect.ValueOf(o.Live())

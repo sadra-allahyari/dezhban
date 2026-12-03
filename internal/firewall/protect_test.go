@@ -246,3 +246,18 @@ func protectGoldenPolicy(t *testing.T) Policy {
 		},
 	}.Protect()
 }
+
+// TestProtectCoversGeoProviders: in selective mode the geo-provider addresses
+// are protected too, so an exit-country lookup can never succeed over the open
+// physical link and report the user's real country (ADR-0017 / ADR-0006).
+func TestProtectCoversGeoProviders(t *testing.T) {
+	in := PolicyInput{
+		Protected:     pfx(t, "192.0.2.0/24"),
+		ProviderAddrs: []netip.Addr{netip.MustParseAddr("34.117.59.81"), netip.MustParseAddr("2606:4700::6810:1"), netip.MustParseAddr("192.0.2.9")},
+	}
+	got := in.Protect().ProtectPrefixes
+	want := pfx(t, "34.117.59.81/32", "192.0.2.0/24", "2606:4700::6810:1/128")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Protect().ProtectPrefixes = %v, want %v", got, want)
+	}
+}

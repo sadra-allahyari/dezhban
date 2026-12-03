@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/behnam-rk/dezhban/internal/decision"
@@ -62,6 +63,12 @@ type LiveSettings struct {
 	AllowSwitchOps bool
 	AllowPauseOps  bool
 	AllowConfigOps bool
+
+	// Protected is selective mode's protected list (vpn.protect.destinations).
+	// Adopted only while selective mode is on before and after: turning the
+	// mode on or off is a restart, and an empty list never means "protect
+	// nothing" to a running selective daemon.
+	Protected []netip.Prefix
 }
 
 // ReloadReport names what a reload actually did, so the answer travelling back
@@ -104,5 +111,6 @@ func (o Options) Live() LiveSettings {
 		AllowSwitchOps:          o.AllowSwitchOps,
 		AllowPauseOps:           o.AllowPauseOps,
 		AllowConfigOps:          o.AllowConfigOps,
+		Protected:               o.Protected,
 	}
 }
